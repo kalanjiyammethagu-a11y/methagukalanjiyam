@@ -11,7 +11,7 @@ const defaultCategories = [
   { slug: "political", name_ta: "அரசியல்", name_en: "Political", sort_order: 5 },
 ];
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   try {
     try {
       const supabase = await createClient();

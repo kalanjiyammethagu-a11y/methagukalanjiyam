@@ -43,40 +43,7 @@ export async function POST(req: NextRequest) {
       guest_email,
     } = parseResult.data;
 
-    // 2. Opportunistically release stale unpaid pending orders (>30 mins) so abandoned checkouts
-    // never permanently lock scarce book inventory even when external cron is unavailable.
-    try {
-      const isPlaceholderDb =
-        !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-        process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder") ||
-        !process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.SUPABASE_SERVICE_ROLE_KEY.includes("placeholder");
-      if (!isPlaceholderDb) {
-        const adminSupabase = createAdminClient();
-        const { error: cleanupErr } = await (adminSupabase as any).rpc("cancel_stale_pending_orders", {
-          p_older_than_minutes: 30,
-        });
-        if (cleanupErr) {
-          console.warn("[orders/create] Stale pending order cleanup RPC warning:", cleanupErr.message);
-        }
-      }
-    } catch (cleanupEx: any) {
-      console.warn("[orders/create] Stale pending order cleanup exception:", cleanupEx?.message);
-    }
-
-    // 3. Server-side computation of prices, subtotal, shipping, and total amount in paise
-    // NEVER trust prices from the client
-    let summary;
-    try {
-      summary = await calculateOrderSummaryAsync(items, shipping_address.state);
-    } catch (calcError: any) {
-      return NextResponse.json(
-        { error: calcError.message || "Failed to calculate order amount" },
-        { status: 400 }
-      );
-    }
-
-    // 3. Resolve user ID - mandatory authentication (No guest ordering permitted)
+    // 2. Authenticate user FIRST before any DB cleanup or catalog calculations
     let userId: string | null = null;
     try {
       const supabase = await createClient();
@@ -97,6 +64,39 @@ export async function POST(req: NextRequest) {
           requiresAuth: true,
         },
         { status: 401 }
+      );
+    }
+
+    // 3. Opportunistically release stale unpaid pending orders (>30 mins) so abandoned checkouts
+    // never permanently lock scarce book inventory even when external cron is unavailable.
+    try {
+      const isPlaceholderDb =
+        !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+        process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder") ||
+        !process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_ROLE_KEY.includes("placeholder");
+      if (!isPlaceholderDb) {
+        const adminSupabase = createAdminClient();
+        const { error: cleanupErr } = await (adminSupabase as any).rpc("cancel_stale_pending_orders", {
+          p_older_than_minutes: 30,
+        });
+        if (cleanupErr) {
+          console.warn("[orders/create] Stale pending order cleanup RPC warning:", cleanupErr.message);
+        }
+      }
+    } catch (cleanupEx: any) {
+      console.warn("[orders/create] Stale pending order cleanup exception:", cleanupEx?.message);
+    }
+
+    // 4. Server-side computation of prices, subtotal, shipping, and total amount in paise
+    // NEVER trust prices from the client
+    let summary;
+    try {
+      summary = await calculateOrderSummaryAsync(items, shipping_address.state);
+    } catch (calcError: any) {
+      return NextResponse.json(
+        { error: calcError.message || "Failed to calculate order amount" },
+        { status: 400 }
       );
     }
 

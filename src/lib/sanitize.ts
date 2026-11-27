@@ -8,11 +8,13 @@ const DANGEROUS_PATTERNS = [
   /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
   /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
   /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
-  /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
-  /\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,
-  /href\s*=\s*(?:'javascript:[^']*'|"javascript:[^"]*"|javascript:[^\s>]+)/gi,
-  /src\s*=\s*(?:'javascript:[^']*'|"javascript:[^"]*"|javascript:[^\s>]+)/gi,
-  /href\s*=\s*(?:'data:text\/html[^']*'|"data:text\/html[^"]*"|data:text\/html[^\s>]+)/gi,
+  /<embed\b[^>]*>/gi,
+  /<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi,
+  /<math\b[^<]*(?:(?!<\/math>)<[^<]*)*<\/math>/gi,
+  /<(base|meta|link|form)\b[^>]*>/gi,
+  /\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s>]+)/gi,
+  /\s(href|src|formaction|xlink:href)\s*=\s*(?:'\s*(?:javascript|vbscript|data:text\/html)[^']*'|"[\s]*(?:javascript|vbscript|data:text\/html)[^"]*"|(?:javascript|vbscript|data:text\/html)[^\s>]+)/gi,
+  /\sstyle\s*=\s*(?:'[^']*(?:expression|javascript:|vbscript:|url\s*\()[^']*'|"[^"]*(?:expression|javascript:|vbscript:|url\s*\()[^"]*")/gi,
 ];
 
 export function sanitizeHtml(dirtyHtml: string): string {

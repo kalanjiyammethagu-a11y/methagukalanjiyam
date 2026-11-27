@@ -182,6 +182,22 @@ export async function POST(req: NextRequest) {
             );
           }
 
+          if (order.status === "cancelled" || order.status === "refunded") {
+            await (adminSupabase.from("audit_logs") as any).insert({
+              action: "webhook_paid_on_terminal_order",
+              resource_type: "orders",
+              resource_id: order.id,
+              metadata: {
+                event_id: eventId,
+                payment_id: payment.id,
+                order_id: payment.order_id,
+                order_status: order.status,
+                amount: payment.amount,
+              },
+            });
+            break;
+          }
+
           const { data: paidUpdated } = await (adminSupabase.from("orders") as any)
             .update({
               payment_status: "paid",
@@ -191,6 +207,8 @@ export async function POST(req: NextRequest) {
             })
             .eq("id", order.id)
             .neq("payment_status", "paid")
+            .neq("status", "cancelled")
+            .neq("status", "refunded")
             .select("id");
 
           if (paidUpdated && paidUpdated.length > 0) {
@@ -350,6 +368,21 @@ export async function POST(req: NextRequest) {
             );
           }
 
+          if (order.status === "cancelled" || order.status === "refunded") {
+            await (adminSupabase.from("audit_logs") as any).insert({
+              action: "webhook_order_paid_on_terminal_order",
+              resource_type: "orders",
+              resource_id: order.id,
+              metadata: {
+                event_id: eventId,
+                order_id: orderEntity.id,
+                order_status: order.status,
+                paid_paise: paidPaise,
+              },
+            });
+            break;
+          }
+
           await (adminSupabase.from("orders") as any)
             .update({
               payment_status: "paid",
@@ -357,7 +390,9 @@ export async function POST(req: NextRequest) {
               updated_at: new Date().toISOString(),
             })
             .eq("id", order.id)
-            .neq("payment_status", "paid");
+            .neq("payment_status", "paid")
+            .neq("status", "cancelled")
+            .neq("status", "refunded");
         }
         break;
       }

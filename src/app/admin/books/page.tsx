@@ -13,7 +13,6 @@ import {
   Upload,
   ImageIcon,
   Loader2,
-  Globe,
   Eye,
   EyeOff,
   AlertTriangle,

@@ -52,9 +52,15 @@ npm run dev
 # Visit http://localhost:3000
 ```
 
-### Production Build & Preview
+### Verification, Build & Preview
 ```bash
-# Build production bundle and generate static pages
+# Typecheck
+npm run typecheck
+
+# Run unit & behavioral regression tests
+npm test
+
+# Build production bundle
 npm run build
 
 # Start the optimized production server
@@ -63,85 +69,15 @@ npm run start
 
 ---
 
-## 4. How to Add a New Book
+## 4. Content & Catalog Management (Supabase CMS + `/admin`)
 
-Adding a new book to the catalogue is a simple, structured 3-step process:
+Books, categories, announcements, blog articles, videos, supporters, and store settings are managed dynamically in PostgreSQL (Supabase) via the protected Administration Console at `/admin`:
 
-### Step 1: Add Book Cover Image
-Place the book cover image inside the `public/` directory:
-- **Format:** WebP format is strongly recommended.
-- **Aspect Ratio:** $2:3$ portrait proportion (e.g., $467 \times 700$ px or $600 \times 900$ px).
-- **Naming:** e.g., `public/book-21.webp`.
-
-### Step 2: Add Entry in `data/books.json`
-Open [data/books.json](file:///m:/Personal/Workspace/Book/data/books.json) and add the book metadata:
-```json
-{
-  "title": "புதிய வரலாற்று நூல் தலைப்பு",
-  "author": "நூலாசிரியர் பெயர்",
-  "price": 120,
-  "discountPrice": null,
-  "stock": 10,
-  "imageUrl": "/book-21.webp",
-  "description": "நூலின் விரிவான வரலாற்று விளக்கம் மற்றும் குறிப்புகள்...",
-  "category": "வரலாறு"
-}
-```
-
-### Step 3: Register in Catalog State (`src/app/books/page.tsx` & `src/app/books/[slug]/page.tsx`)
-In `src/app/books/page.tsx`, add the book to the `allBooks` array:
-```typescript
-{
-  id: "21",
-  title: "புதிய வரலாற்று நூல் தலைப்பு",
-  titleEn: "New Historical Book Title",
-  author: "நூலாசிரியர் பெயர்",
-  authorEn: "Author Name in English",
-  price: 120,
-  categoryTa: "வரலாறு",
-  categoryEn: "History",
-  image: "/book-21.webp",
-  stock: 10,
-  slug: "puthiya-varalatru-nool"
-}
-```
-
-In `src/app/books/[slug]/page.tsx`, add the detailed information to `booksCatalog`:
-```typescript
-{
-  id: "21",
-  title: "புதிய வரலாற்று நூல் தலைப்பு",
-  titleEn: "New Historical Book Title",
-  author: "நூலாசிரியர் பெயர்",
-  authorEn: "Author Name in English",
-  price: 120,
-  categoryTa: "வரலாறு",
-  categoryEn: "History",
-  image: "/book-21.webp",
-  stock: 10,
-  slug: "puthiya-varalatru-nool",
-  year: "2024",
-  pages: 240,
-  publisher: "மேதகு களஞ்சியம்",
-  publisherEn: "Methagu Kalanjiyam",
-  descriptionTa: "நூலின் விரிவான தமிழ்க் குறிப்பு...",
-  descriptionEn: "Detailed English synopsis of the book..."
-}
-```
-
-Once saved, the book will automatically:
-1. Appear in the searchable & filterable catalogue grid with $2:3$ cover skeleton.
-2. Generate its dedicated responsive page at `/books/puthiya-varalatru-nool`.
-3. Generate direct WhatsApp purchase links prefilled with:
-   `வணக்கம் மேதகு களஞ்சியம், நான் "புதிய வரலாற்று நூல் தலைப்பு" (விலை: ₹120) நூலை வாங்க விரும்புகிறேன்.`
-
----
-
-## 5. Verification & Testing
-
-- **All Routes Status:** `HTTP 200 OK` across `/`, `/books`, `/books/[slug]`, `/blog`, `/blog/[slug]`, `/videos`, `/supporters`, `/certificate`, `/terms`, `/privacy`.
-- **TypeScript & Build:** Passed with 0 errors via `npm run build`.
-- **Responsive Viewports:** Verified at 360px (mobile), 768px (tablet), 1280px (desktop).
+1. **Books & Categories (`/admin/books`):** Create/edit/publish archival books, upload 2:3 WebP covers (`books` storage bucket), manage gallery images, toggle featured best-sellers, reorder books, and assign categories (`categories` table). Only `status = "published"` and `is_active = true` books are visible and purchasable on the storefront.
+2. **Blog Articles, Categories & Announcements (`/admin/articles`):** Manage bilingual Tamil/English archival essays (`blog_posts` + legacy `blogs`), editable blog categories (`site_settings.blog_categories`), and home-page announcements (`announcements` / `site_settings.recent_announcements`).
+3. **Videos & Supporters (`/admin/videos`, `/admin/supporters`):** Manage Odysee/YouTube embeds or uploaded MP4s and reorder supporters/members.
+4. **Orders, Courier Tracking & ERPNext Sync (`/admin/orders`, `/admin/erp`):** Update ST Courier / Speed Post tracking IDs, status timelines, and sync book stock/orders with ERPNext (`ERP_URL`).
+5. **Database Migrations (`supabase/migrations/`):** Apply schema and RPC updates (`001` through `028_audit_remediation_p0.sql`) cleanly in Supabase before deploying.
 
 ---
 

@@ -176,7 +176,7 @@ export interface RazorpayRefundEntity {
   created_at: number;
 }
 
-export interface RazorpayWebhookPayload<T = RazorpayPaymentEntity> {
+export interface RazorpayWebhookPayload<_T = RazorpayPaymentEntity> {
   entity: "event";
   account_id: string;
   event: RazorpayWebhookEventType;

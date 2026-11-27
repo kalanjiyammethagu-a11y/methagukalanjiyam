@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/unit/ts-alias-loader.mjs --test tests/*.test.ts tests/unit/*.test.ts",
     "build:cf": "npx --legacy-peer-deps @cloudflare/next-on-pages@1",
     "admin:create": "tsx scripts/create-admin.ts"
   },

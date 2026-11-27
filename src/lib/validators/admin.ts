@@ -491,3 +491,56 @@ export const adminAnnouncementUpdateSchema = adminAnnouncementBaseSchema.partial
 export const adminAnnouncementReorderSchema = z.object({
   orderedIds: z.array(z.string().min(1)).min(1, "At least one announcement ID is required"),
 });
+
+// ============================================================================
+// STORE SETTINGS VALIDATOR
+// ============================================================================
+export const adminGeneralSettingsSchema = z
+  .object({
+    site_name: z.string().trim().min(1).max(120).optional(),
+    site_name_ta: z.string().trim().min(1).max(120).optional(),
+    site_name_en: z.string().trim().min(1).max(120).optional(),
+    site_tagline: z.string().trim().max(200).optional(),
+    contact_phone: z.string().trim().min(7).max(30).optional(),
+    alt_phone: z.string().trim().min(7).max(30).optional().or(z.literal("")),
+    support_email: z.string().trim().email().max(150).optional(),
+    whatsapp_number: z
+      .string()
+      .trim()
+      .regex(/^\d{10,15}$/, "WhatsApp number must contain 10-15 digits")
+      .optional(),
+    udyam_id: z.string().trim().max(60).optional(),
+    upi_id: z.string().trim().max(120).optional(),
+  })
+  .strict();
+
+export const adminShippingSettingsSchema = z
+  .object({
+    default_courier: z.string().trim().min(1).max(60).optional(),
+    standard_shipping_fee: z.number().finite().min(0, "Standard shipping fee cannot be negative").max(10000).optional(),
+    other_india_shipping_fee: z.number().finite().min(0, "Other India shipping fee cannot be negative").max(10000).optional(),
+    free_shipping_threshold: z.number().finite().min(0, "Free shipping threshold cannot be negative").max(100000).optional(),
+    deliverable_pincodes_mode: z.enum(["all_india", "south_india", "tamil_nadu"]).optional(),
+    deliverable_pincodes_note: z.string().trim().max(500).optional(),
+    deliverable_pincodes_note_ta: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const adminPaymentSettingsSchema = z
+  .object({
+    cod_enabled: z.boolean().optional(),
+    razorpay_enabled: z.boolean().optional(),
+  })
+  .strict();
+
+export const adminSettingsUpdateSchema = z
+  .object({
+    general: adminGeneralSettingsSchema.optional(),
+    shipping: adminShippingSettingsSchema.optional(),
+    payment: adminPaymentSettingsSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (data) => Boolean(data.general || data.shipping || data.payment),
+    "At least one settings group (general, shipping, or payment) must be provided"
+  );

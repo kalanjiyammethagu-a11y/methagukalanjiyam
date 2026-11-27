@@ -7,6 +7,9 @@ const rootDir = process.cwd();
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/server" || specifier === "next/cache" || specifier === "next/navigation") {
+      return nextResolve(`${specifier}.js`, context);
+    }
     if (specifier.startsWith("@/")) {
       const base = path.resolve(rootDir, "src", specifier.slice(2));
       for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {

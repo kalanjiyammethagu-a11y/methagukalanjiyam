@@ -270,10 +270,11 @@ export async function PATCH(req: NextRequest) {
     // Non-blocking check for duplicate tracking IDs on other orders
     const warnings: Array<{ code: string; message: string; matchingOrderNumbers: string[] }> = [];
     if (trackingId) {
+      const safeTrackingFilter = trackingId.replace(/[^A-Za-z0-9-]/g, "");
       let { data: dupCandidates, error: dupErr } = await (adminSupabase.from("orders") as any)
         .select("id, order_number, tracking_id, tracking_number")
         .neq("id", input.orderId)
-        .or(`tracking_id.ilike.${trackingId},tracking_number.ilike.${trackingId}`);
+        .or(`tracking_id.ilike.${safeTrackingFilter},tracking_number.ilike.${safeTrackingFilter}`);
 
       if (dupErr && isSchemaMissingError(dupErr)) {
         ({ data: dupCandidates, error: dupErr } = await (adminSupabase.from("orders") as any)

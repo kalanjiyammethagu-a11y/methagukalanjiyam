@@ -22,7 +22,7 @@ import {
   Tag,
   EyeOff,
 } from "lucide-react";
-import type { AdminArticle, ArticleStatus } from "@/types/admin";
+import type { ArticleStatus } from "@/types/admin";
 import { AnnouncementsManager } from "@/components/admin/AnnouncementsManager";
 import {
   buildBilingualSearchText,
@@ -35,7 +35,6 @@ import {
 } from "@/lib/i18n";
 import { BilingualListBadge, BilingualTabs } from "@/components/admin/BilingualTabs";
 import {
-  ARTICLE_CATEGORY_OPTIONS,
   matchesArticleCategory,
   resolveArticleCategoryPair,
   resolveBlogCoverUrl,
@@ -80,8 +79,6 @@ interface ArticleItem {
   createdAt: string;
   updatedAt: string;
 }
-
-const CATEGORY_OPTIONS = ARTICLE_CATEGORY_OPTIONS.map((c) => c.labelEn);
 
 const DEFAULT_COVER = getSupabaseStorageUrl("blog", "thalapathi-vinayagam-banner.webp");
 

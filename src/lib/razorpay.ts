@@ -99,7 +99,7 @@ export async function createRazorpayOrder(
     process.env.NODE_ENV === "test"
   ) {
     return {
-      id: `order_mock_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`,
+      id: `order_mock${Date.now().toString(36)}${Math.random().toString(36).substring(2, 8)}`,
       entity: "order",
       amount: options.amount,
       amount_paid: 0,
@@ -145,6 +145,65 @@ export interface CalculatedOrderSummary {
   amountInPaise: number; // in Paise (totalAmount * 100)
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapDbBookRowForOrder(row: any): BookItem {
+  return {
+    id: row.id,
+    title: row.title,
+    titleEn: row.title_en || row.title,
+    author: row.author,
+    authorEn: row.author_en || row.author,
+    price: Number(row.price),
+    discountPrice: row.discount_price ? Number(row.discount_price) : null,
+    categoryTa: "வரலாறு",
+    categoryEn: "History",
+    categorySlug: "history",
+    image: row.cover_image_url || row.cover_front || "/images/books/book-placeholder.webp",
+    stock: Number(row.stock),
+    slug: row.slug,
+    descriptionTa: row.description || "",
+    descriptionEn: row.description || "",
+  };
+}
+
+function buildCalculatedOrderItems(
+  requestedItems: Array<{ book_id: string; quantity: number }>,
+  resolveBook: (bookId: string) => BookItem | undefined
+): { items: CalculatedOrderItem[]; subtotal: number } {
+  const mergedByCanonicalId = new Map<string, { book: BookItem; quantity: number }>();
+
+  for (const item of requestedItems) {
+    const book = resolveBook(item.book_id);
+    if (!book) {
+      throw new Error(`Book with id '${item.book_id}' not found or unavailable`);
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error(`Invalid quantity for book '${book.title}'`);
+    }
+
+    const existing = mergedByCanonicalId.get(book.id);
+    const cumulativeQty = (existing?.quantity ?? 0) + item.quantity;
+    if (book.stock < cumulativeQty) {
+      throw new Error(`Insufficient stock for '${book.title}'. Available: ${book.stock}`);
+    }
+
+    mergedByCanonicalId.set(book.id, { book, quantity: cumulativeQty });
+  }
+
+  const items: CalculatedOrderItem[] = [];
+  let subtotal = 0;
+
+  for (const { book, quantity } of mergedByCanonicalId.values()) {
+    const unitPrice = book.discountPrice ?? book.price;
+    const lineTotal = unitPrice * quantity;
+    subtotal += lineTotal;
+    items.push({ book, quantity, unitPrice, lineTotal });
+  }
+
+  return { items, subtotal };
+}
+
 /**
  * Calculates order amounts server-side from database if connected, falling back to static catalog.
  * Never trusts prices sent from the client.
@@ -158,7 +217,7 @@ export async function calculateOrderSummaryAsync(
     throw new Error("Order must contain at least one item");
   }
 
-  // 1. Fetch books strictly from Supabase when DB is configured (never substitute static catalog prices/stock on DB failure)
+  // 1. Fetch published, active books strictly from Supabase when DB is configured
   const dbBooksMap = new Map<string, BookItem>();
   const isPlaceholderDb =
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -169,81 +228,49 @@ export async function calculateOrderSummaryAsync(
   if (!isPlaceholderDb) {
     const { createAdminClient } = await import("@/lib/supabase/admin");
     const adminSupabase = createAdminClient();
-    const rawIds = requestedItems.map((i) => i.book_id);
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const uuidList = rawIds.filter((id) => uuidRegex.test(id));
-    const slugList = rawIds.filter((id) => !uuidRegex.test(id));
+    const rawIds = Array.from(new Set(requestedItems.map((i) => i.book_id.trim()).filter(Boolean)));
+    const uuidList = rawIds.filter((id) => UUID_REGEX.test(id));
+    const slugList = rawIds.filter((id) => !UUID_REGEX.test(id));
 
-    let query = (adminSupabase.from("books") as any).select("*");
-    if (uuidList.length > 0 && slugList.length > 0) {
-      query = query.or(`id.in.(${uuidList.join(",")}),slug.in.(${slugList.map((s) => `"${s}"`).join(",")})`);
-    } else if (uuidList.length > 0) {
-      query = query.in("id", uuidList);
-    } else if (slugList.length > 0) {
-      query = query.in("slug", slugList);
+    const queries: Array<Promise<{ data: any[] | null; error: any }>> = [];
+    if (uuidList.length > 0) {
+      queries.push(
+        (adminSupabase.from("books") as any)
+          .select("*")
+          .eq("status", "published")
+          .in("id", uuidList)
+      );
+    }
+    if (slugList.length > 0) {
+      queries.push(
+        (adminSupabase.from("books") as any)
+          .select("*")
+          .eq("status", "published")
+          .in("slug", slugList)
+      );
     }
 
-    const { data: dbRows, error } = await query;
-    if (error) {
-      throw new Error(`Failed to verify catalog pricing and inventory: ${error.message}`);
-    }
-
-    for (const row of dbRows || []) {
-      const item: BookItem = {
-        id: row.id,
-        title: row.title,
-        titleEn: row.title,
-        author: row.author,
-        authorEn: row.author,
-        price: Number(row.price),
-        discountPrice: row.discount_price ? Number(row.discount_price) : null,
-        categoryTa: "வரலாறு",
-        categoryEn: "History",
-        categorySlug: "history",
-        image: row.cover_front || "/images/books/book-placeholder.webp",
-        stock: Number(row.stock),
-        slug: row.slug,
-        descriptionTa: row.description || "",
-        descriptionEn: row.description || "",
-      };
-      dbBooksMap.set(row.id, item);
-      dbBooksMap.set(row.slug, item);
+    const queryResults = await Promise.all(queries);
+    for (const { data: dbRows, error } of queryResults) {
+      if (error) {
+        throw new Error(`Failed to verify catalog pricing and inventory: ${error.message}`);
+      }
+      for (const row of dbRows || []) {
+        if (row.is_active === false) continue;
+        const item = mapDbBookRowForOrder(row);
+        dbBooksMap.set(row.id, item);
+        dbBooksMap.set(row.slug, item);
+      }
     }
   } else if (process.env.ALLOW_MOCK_CHECKOUT !== "true") {
     throw new Error("Order calculation unavailable: database configuration is missing");
   }
 
-  const items: CalculatedOrderItem[] = [];
-  let subtotal = 0;
-
-  for (const item of requestedItems) {
-    const book = isPlaceholderDb
-      ? allBooks.find((b) => b.id === item.book_id || b.slug === item.book_id)
-      : dbBooksMap.get(item.book_id);
-
-    if (!book) {
-      throw new Error(`Book with id '${item.book_id}' not found`);
-    }
-
-    if (item.quantity <= 0) {
-      throw new Error(`Invalid quantity for book '${book.title}'`);
-    }
-
-    if (book.stock < item.quantity) {
-      throw new Error(`Insufficient stock for '${book.title}'. Available: ${book.stock}`);
-    }
-
-    const unitPrice = book.discountPrice ?? book.price;
-    const lineTotal = unitPrice * item.quantity;
-
-    subtotal += lineTotal;
-    items.push({
-      book,
-      quantity: item.quantity,
-      unitPrice,
-      lineTotal,
-    });
-  }
+  const { items, subtotal } = buildCalculatedOrderItems(requestedItems, (bookId) =>
+    isPlaceholderDb
+      ? allBooks.find((b) => b.id === bookId || b.slug === bookId)
+      : dbBooksMap.get(bookId)
+  );
 
   // Shipping calculation: dynamically sourced from Supabase `site_settings.shipping`
   // Falls back cleanly to Tamil Nadu = ₹60, Other India = ₹100, Free shipping threshold = ₹1000
@@ -274,35 +301,9 @@ export function calculateOrderSummary(
     throw new Error("Order must contain at least one item");
   }
 
-  const items: CalculatedOrderItem[] = [];
-  let subtotal = 0;
-
-  for (const item of requestedItems) {
-    const book = allBooks.find((b) => b.id === item.book_id || b.slug === item.book_id);
-
-    if (!book) {
-      throw new Error(`Book with id '${item.book_id}' not found`);
-    }
-
-    if (item.quantity <= 0) {
-      throw new Error(`Invalid quantity for book '${book.title}'`);
-    }
-
-    if (book.stock < item.quantity) {
-      throw new Error(`Insufficient stock for '${book.title}'. Available: ${book.stock}`);
-    }
-
-    const unitPrice = book.discountPrice ?? book.price;
-    const lineTotal = unitPrice * item.quantity;
-
-    subtotal += lineTotal;
-    items.push({
-      book,
-      quantity: item.quantity,
-      unitPrice,
-      lineTotal,
-    });
-  }
+  const { items, subtotal } = buildCalculatedOrderItems(requestedItems, (bookId) =>
+    allBooks.find((b) => b.id === bookId || b.slug === bookId)
+  );
 
   // Shipping calculation: fallback defaults (TN = ₹60, Other India = ₹100, Free >= ₹1000)
   const shippingFee = computeShippingFee(subtotal, state);
