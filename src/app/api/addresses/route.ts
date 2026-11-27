@@ -13,7 +13,7 @@ const addressPatchSchema = addressPostSchema.partial().extend({
   id: z.string().uuid("Invalid address ID"),
 });
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   try {
     const supabase = await createClient();
     const {

@@ -5,7 +5,6 @@ import {
   RazorpayCheckoutOptions,
   RazorpayPaymentSuccessResponse,
   RazorpayPaymentFailureResponse,
-  RazorpayInstance,
 } from "@/types/razorpay";
 import { ShieldCheck, AlertCircle, RefreshCw, CheckCircle2, ArrowRight } from "lucide-react";
 import { formatINR } from "@/lib/utils";
@@ -83,7 +82,7 @@ export function RazorpayCheckout({
   orderNumber,
   razorpayOrderId,
   amount,
-  currency = "INR",
+  currency: _currency = "INR",
   keyId,
   prefill,
   notes,

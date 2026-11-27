@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   ZoomIn,
   X,
-  Phone,
-  Mail,
   FileText,
   ArrowRight,
   Building,

@@ -2,7 +2,6 @@
 import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 import * as React from "react";
-import Link from "next/link";
 import { Search, Newspaper } from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { CategoryPills, type CategoryOption } from "@/components/ui/CategoryPills";
@@ -12,7 +11,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   ARTICLE_CATEGORY_OPTIONS,
   matchesArticleCategory,
-  type ArticleCategoryOption,
 } from "@/lib/blog-utils";
 import { RecentAnnouncementsBanner } from "@/components/shared/RecentAnnouncementsBanner";
 import { DEFAULT_ANNOUNCEMENTS, type AnnouncementItem } from "@/lib/announcements";
@@ -115,7 +113,7 @@ export function BlogCatalogClient({
   const { locale } = useLanguage();
   const isTa = locale === "ta";
 
-  const [articlesList, setArticlesList] = React.useState<ArticleCardData[]>(
+  const [articlesList] = React.useState<ArticleCardData[]>(
     initialArticles && initialArticles.length > 0 ? initialArticles : blogArticles
   );
 

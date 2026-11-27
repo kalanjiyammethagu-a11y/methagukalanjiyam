@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Mail,
   Lock,
@@ -16,12 +16,10 @@ import {
   AlertCircle,
   Loader2,
   RefreshCw,
-  ShoppingBag,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 function SignUpContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get("redirectTo") || searchParams.get("redirect") || "/account";
   const redirectTo = rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") ? rawRedirect : "/account";

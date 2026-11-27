@@ -6,15 +6,6 @@ import { adminCategorySchema, adminCategoryUpdateSchema } from "@/lib/validators
 
 export const dynamic = "force-dynamic";
 
-// Fallback mock categories if DB connection is unavailable
-const fallbackCategories = [
-  { id: "a0000000-0000-0000-0000-000000000001", name_ta: "வரலாறு", name_en: "History", slug: "history", sort_order: 1, is_active: true, book_count: 5 },
-  { id: "a0000000-0000-0000-0000-000000000002", name_ta: "ஆவணத் தொகுப்பு", name_en: "Archives", slug: "archives", sort_order: 2, is_active: true, book_count: 4 },
-  { id: "a0000000-0000-0000-0000-000000000003", name_ta: "நினைவுக் குறிப்பு", name_en: "Memoirs", slug: "memoirs", sort_order: 3, is_active: true, book_count: 3 },
-  { id: "a0000000-0000-0000-0000-000000000004", name_ta: "வாழ்க்கை வரலாறு", name_en: "Biographies", slug: "biographies", sort_order: 4, is_active: true, book_count: 4 },
-  { id: "a0000000-0000-0000-0000-000000000005", name_ta: "அரசியல்", name_en: "Political", slug: "political", sort_order: 5, is_active: true, book_count: 4 },
-];
-
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAdmin(req);
@@ -22,24 +13,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    try {
-      const adminSupabase = createAdminClient();
-      const { data: categories, error } = await (adminSupabase.from("categories") as any)
-        .select("*, books(count)")
-        .order("sort_order", { ascending: true });
+    const adminSupabase = createAdminClient();
+    const { data: categories, error } = await (adminSupabase.from("categories") as any)
+      .select("*, books(count)")
+      .order("sort_order", { ascending: true });
 
-      if (!error && categories) {
-        const formatted = categories.map((cat: any) => ({
-          ...cat,
-          book_count: cat.books?.[0]?.count ?? cat.book_count ?? 0,
-        }));
-        return NextResponse.json({ categories: formatted });
-      }
-    } catch {
-      // Supabase unavailable, return fallback categories
+    if (error) {
+      console.error("Failed to fetch admin categories:", error);
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ categories: fallbackCategories });
+    const formatted = (categories || []).map((cat: any) => ({
+      ...cat,
+      book_count: cat.books?.[0]?.count ?? cat.book_count ?? 0,
+    }));
+    return NextResponse.json({ categories: formatted });
   } catch (err: any) {
     console.error("GET /api/admin/categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

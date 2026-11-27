@@ -428,7 +428,8 @@ export default function OrderConfirmationPage() {
           );
         })()}
 
-        {/* Bill of Supply / Order Details Box */}
+        {/* Bill of Supply / Order Details Box (only rendered after account or phone verification) */}
+        {order.is_authorized !== false && (
         <div className="bg-white dark:bg-[#1F1F23] rounded-3xl border border-black/10 dark:border-white/10 p-6 sm:p-8 space-y-6 shadow-sm">
           {/* Header */}
           <div className="flex items-start justify-between border-b border-black/8 dark:border-white/10 pb-6">
@@ -557,6 +558,7 @@ export default function OrderConfirmationPage() {
             </Link>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

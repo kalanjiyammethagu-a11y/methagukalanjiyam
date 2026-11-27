@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyPaymentSignature } from "@/lib/razorpay";
 import { verifyPaymentSchema } from "@/lib/validators/order";
-import { VerifyPaymentApiResponse } from "@/types/razorpay";
+import type { VerifyPaymentApiResponse } from "@/types/razorpay";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     if (!isPlaceholderDb) {
       const adminSupabase = createAdminClient();
 
-      // Atomic update: only update if order is not already paid
+      // Atomic update: only update if order is not already paid, cancelled, or refunded
       const { data: updatedOrders, error: updateError } = await (adminSupabase
         .from("orders") as any)
         .update({
@@ -111,6 +111,8 @@ export async function POST(req: NextRequest) {
         })
         .eq("razorpay_order_id", razorpay_order_id)
         .neq("payment_status", "paid")
+        .neq("status", "cancelled")
+        .neq("status", "refunded")
         .select(
           "id, order_number, status, payment_status, razorpay_payment_id, total_amount, shipping_address, guest_phone, guest_email, order_items (*)"
         );

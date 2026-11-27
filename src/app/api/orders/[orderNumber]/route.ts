@@ -124,6 +124,7 @@ export async function GET(
     // Check authorization: verified Admin via requireAdmin(), authenticated order owner, or phone match
     let isAuthorized = false;
     let isAdmin = false;
+    let authenticatedUserId: string | null = null;
 
     const adminAuth = await requireAdmin(req);
     if (adminAuth.authorized) {
@@ -137,8 +138,11 @@ export async function GET(
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (user && order.user_id && user.id === order.user_id) {
-          isAuthorized = true;
+        if (user) {
+          authenticatedUserId = user.id;
+          if (order.user_id && user.id === order.user_id) {
+            isAuthorized = true;
+          }
         }
       } catch {
         // Unauthenticated visitor
@@ -168,6 +172,14 @@ export async function GET(
       ) {
         isAuthorized = true;
       }
+    }
+
+    // Block logged-in non-owners from inspecting another customer's order without valid phone proof
+    if (!isAuthorized && authenticatedUserId && order.user_id && authenticatedUserId !== order.user_id) {
+      return NextResponse.json(
+        { error: "Forbidden: You do not have permission to view this order." },
+        { status: 403 }
+      );
     }
 
     // Normalize tracking metadata while strictly withholding internal_note / admin_notes
@@ -202,6 +214,30 @@ export async function GET(
       }
     }
 
+    if (!isAuthorized) {
+      // Unauthenticated visitor: expose zero PII, zero address fields, zero line items or totals
+      return NextResponse.json({
+        order: {
+          id: order.id,
+          order_number: order.order_number,
+          status: order.status,
+          payment_status: order.payment_status,
+          created_at: order.created_at,
+          courier_name: courierName,
+          shipment_status: shipmentStatus,
+          shipment_events: [],
+          order_items: [],
+          shipping_address: {},
+          subtotal: 0,
+          shipping_fee: 0,
+          discount: 0,
+          total_amount: 0,
+          currency: order.currency,
+          is_authorized: false,
+        },
+      });
+    }
+
     const sanitizedOrder: Record<string, any> = {
       id: order.id,
       order_number: order.order_number,
@@ -214,46 +250,22 @@ export async function GET(
       payment_status: order.payment_status,
       created_at: order.created_at,
       order_items: order.order_items || [],
-      is_authorized: isAuthorized,
+      is_authorized: true,
+      shipping_address: order.shipping_address,
+      courier_name: courierName,
+      courier: courierName,
+      tracking_id: trackingId,
+      tracking_number: trackingId,
+      shipment_status: shipmentStatus,
+      tracking_url: trackingUrl,
+      shipped_at: order.shipped_at || order.dispatched_at || null,
+      dispatched_at: order.dispatched_at || order.shipped_at || null,
+      estimated_delivery_date: order.estimated_delivery_date || null,
+      delivered_at: order.delivered_at || null,
+      customer_note_en: order.customer_note_en || order.customer_notes || null,
+      customer_note_ta: order.customer_note_ta || order.customer_notes || null,
+      shipment_events: shipmentEvents,
     };
-
-    if (isAuthorized) {
-      sanitizedOrder.shipping_address = order.shipping_address;
-      sanitizedOrder.courier_name = courierName;
-      sanitizedOrder.courier = courierName;
-      sanitizedOrder.tracking_id = trackingId;
-      sanitizedOrder.tracking_number = trackingId;
-      sanitizedOrder.shipment_status = shipmentStatus;
-      sanitizedOrder.tracking_url = trackingUrl;
-      sanitizedOrder.shipped_at = order.shipped_at || order.dispatched_at || null;
-      sanitizedOrder.dispatched_at = order.dispatched_at || order.shipped_at || null;
-      sanitizedOrder.estimated_delivery_date = order.estimated_delivery_date || null;
-      sanitizedOrder.delivered_at = order.delivered_at || null;
-      sanitizedOrder.customer_note_en = order.customer_note_en || order.customer_notes || null;
-      sanitizedOrder.customer_note_ta = order.customer_note_ta || order.customer_notes || null;
-      sanitizedOrder.shipment_events = shipmentEvents;
-    } else {
-      // Mask PII and withhold tracking details until customer verifies ownership or phone
-      const addr = order.shipping_address ? { ...order.shipping_address } : {};
-      if (addr.phone) {
-        addr.phone =
-          addr.phone.length > 4
-            ? "*".repeat(addr.phone.length - 4) + addr.phone.slice(-4)
-            : "******";
-      }
-      if (addr.email) {
-        addr.email = addr.email.replace(
-          /(.{2})(.*)(?=@)/,
-          (_: string, a: string, b: string) => a + "*".repeat(b.length)
-        );
-      }
-      if (addr.house_name) addr.house_name = "Protected Address";
-      if (addr.street) addr.street = "Verify phone or sign in to view delivery details";
-      sanitizedOrder.shipping_address = addr;
-      sanitizedOrder.courier_name = courierName;
-      sanitizedOrder.shipment_status = shipmentStatus;
-      sanitizedOrder.shipment_events = [];
-    }
 
     // Explicitly avoid ever returning user_id, internal_note, admin_notes, or changed_by (if !isAdmin)
     if (isAdmin) {

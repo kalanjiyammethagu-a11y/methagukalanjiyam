@@ -13,10 +13,7 @@ import {
   UploadCloud,
   AlertTriangle,
   CheckCircle2,
-  Play,
-  Clock,
   HardDrive,
-  FileVideo,
   Globe,
   ExternalLink,
 } from "lucide-react";

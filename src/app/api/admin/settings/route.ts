@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
+import { adminSettingsUpdateSchema } from "@/lib/validators/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -67,34 +69,61 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const body = await req.json();
-    const { general, shipping, payment } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
 
+    const parsed = adminSettingsUpdateSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const { general, shipping, payment } = parsed.data;
     const adminSupabase = createAdminClient();
+    const nowIso = new Date().toISOString();
 
     if (general) {
-      await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
         key: "general",
         value: general,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
 
     if (shipping) {
-      await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
         key: "shipping",
         value: shipping,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
 
     if (payment) {
-      await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
         key: "payment",
         value: payment,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
+
+    revalidatePath("/", "layout");
+    revalidatePath("/cart");
+    revalidatePath("/books");
 
     return NextResponse.json({ message: "Settings updated successfully in database" });
   } catch (err: any) {

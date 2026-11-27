@@ -167,9 +167,13 @@ export async function enqueueOrderSync(orderPayload: {
 
   const config = getERPClient().getConfig();
   if (config.enabled && config.autoSyncOrders) {
-    processQueueItem(queueItem).catch((err) => {
-      console.warn(`Immediate ERP sync deferred for ${orderPayload.orderNumber}:`, err.message);
-    });
+    // Bounded await so serverless isolates flush the ERP dispatch without blocking verify indefinitely
+    await Promise.race([
+      processQueueItem(queueItem).catch((err) => {
+        console.warn(`Immediate ERP sync deferred for ${orderPayload.orderNumber}:`, err.message);
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   return queueItem;
