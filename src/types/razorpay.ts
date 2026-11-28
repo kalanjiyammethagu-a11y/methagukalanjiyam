@@ -203,6 +203,7 @@ export interface CreateOrderApiResponse {
   amount: number; // in paise
   currency: RazorpayCurrency;
   key_id: string;
+  tracking_token?: string | null;
 }
 
 export interface VerifyPaymentApiRequest {

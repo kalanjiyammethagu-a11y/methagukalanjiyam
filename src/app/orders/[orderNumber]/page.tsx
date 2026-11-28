@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Truck,
@@ -17,6 +17,7 @@ import {
   Check,
   Clock,
   ShieldCheck,
+  Share2,
 } from "lucide-react";
 import { ArchivalWaxSealIcon } from "@/components/ui/Icons";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
@@ -24,6 +25,7 @@ import { GlassPanel } from "@/components/ui/GlassPanel";
 import { formatINR } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { localized } from "@/lib/i18n";
+import { FEATURE_FLAGS } from "@/lib/features";
 import { WHATSAPP_NUMBER } from "@/lib/whatsapp";
 import {
   SHIPMENT_STATUS_LABELS,
@@ -84,9 +86,11 @@ interface OrderDetail {
   }>;
 }
 
-export default function OrderConfirmationPage() {
+function OrderConfirmationContent() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const orderNumber = params?.orderNumber as string;
+  const urlToken = searchParams.get("token")?.trim() || "";
   const { locale } = useLanguage();
   const isTa = locale === "ta";
 
@@ -104,7 +108,10 @@ export default function OrderConfirmationPage() {
       else setLoading(true);
       setError(null);
       try {
-        const qs = phoneSuffix ? `?phone=${encodeURIComponent(phoneSuffix)}` : "";
+        const qp = new URLSearchParams();
+        if (phoneSuffix) qp.set("phone", phoneSuffix);
+        else if (FEATURE_FLAGS.unguessableOrderTrackingLink && urlToken) qp.set("token", urlToken);
+        const qs = qp.toString() ? `?${qp.toString()}` : "";
         const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}${qs}`);
         const data = await res.json();
         if (!res.ok) {
@@ -118,7 +125,7 @@ export default function OrderConfirmationPage() {
         setVerifyingPhone(false);
       }
     },
-    [orderNumber]
+    [orderNumber, urlToken]
   );
 
   React.useEffect(() => {
@@ -210,7 +217,7 @@ export default function OrderConfirmationPage() {
             </div>
 
             {/* Print & Action Buttons */}
-            <div className="flex items-center gap-2.5 shrink-0 print:hidden">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0 print:hidden">
               <button
                 type="button"
                 onClick={handlePrint}
@@ -219,6 +226,22 @@ export default function OrderConfirmationPage() {
                 <Printer className="h-4 w-4" />
                 <span>{isTa ? "ரசீதை அச்சிடுக" : "Print Receipt"}</span>
               </button>
+
+              {FEATURE_FLAGS.unguessableOrderTrackingLink && (
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `${isTa ? "மேதகு களஞ்சியம் ஆர்டர் இணைப்பு" : "Methagu Kalanjiyam Order Tracking"} (${order.order_number}): ${
+                      typeof window !== "undefined" ? window.location.href : ""
+                    }`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20 min-h-[44px]"
+                >
+                  <Share2 className="h-4 w-4" />
+                  <span>{isTa ? "இணைப்பை சேமி / பகிர்" : "Save Tracking Link"}</span>
+                </a>
+              )}
 
               <a
                 href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
@@ -233,6 +256,23 @@ export default function OrderConfirmationPage() {
               </a>
             </div>
           </div>
+
+          {FEATURE_FLAGS.unguessableOrderTrackingLink && (
+            <div className="mt-4 pt-3 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-emerald-100/90 font-tamil print:hidden">
+              <div className="flex items-center gap-2">
+                <span className="h-5 w-5 rounded-full bg-emerald-400/25 text-emerald-200 font-bold flex items-center justify-center shrink-0">1</span>
+                <span>{isTa ? "ஆர்டர் & கட்டணம் உறுதி" : "Order & Payment Confirmed"}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-5 w-5 rounded-full bg-emerald-400/25 text-emerald-200 font-bold flex items-center justify-center shrink-0">2</span>
+                <span>{isTa ? "1-2 நாட்களில் நூல் பேக்கிங்" : "Carefully Packed in 1–2 Days"}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-5 w-5 rounded-full bg-emerald-400/25 text-emerald-200 font-bold flex items-center justify-center shrink-0">3</span>
+                <span>{isTa ? "ST கூரியர் / அஞ்சல் கண்காணிப்பு" : "Tracked Delivery via ST Courier"}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Customer Shipment & Courier Tracking Panel */}
@@ -561,6 +601,20 @@ export default function OrderConfirmationPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function OrderConfirmationPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen py-24 flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-[#0A6847]" />
+        </div>
+      }
+    >
+      <OrderConfirmationContent />
+    </React.Suspense>
   );
 }
 

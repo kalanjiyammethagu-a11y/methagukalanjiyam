@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isValidOrderTrackingToken } from "@/lib/order-token";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth-service";
 import { rateLimit } from "@/lib/rate-limit";
+import { FEATURE_FLAGS } from "@/lib/features";
 import {
   mapLegacyCourierToName,
   normalizeShipmentStatus,
@@ -46,6 +48,7 @@ export async function GET(
         id,
         user_id,
         order_number,
+        tracking_token,
         subtotal,
         shipping_fee,
         discount,
@@ -146,6 +149,25 @@ export async function GET(
         }
       } catch {
         // Unauthenticated visitor
+      }
+    }
+
+    const tokenQuery = req.nextUrl.searchParams.get("token")?.trim() || "";
+    if (!isAuthorized && FEATURE_FLAGS.unguessableOrderTrackingLink && tokenQuery) {
+      const clientIp =
+        req.headers.get("cf-connecting-ip") ||
+        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        "unknown";
+      const rl = rateLimit(`order_token_lookup:${clientIp}:${order.order_number}`, 15, 5 * 60_000);
+      if (!rl.success) {
+        return NextResponse.json(
+          { error: "Too many verification attempts. Please wait a few minutes and try again." },
+          { status: 429 }
+        );
+      }
+
+      if (isValidOrderTrackingToken(tokenQuery, order.tracking_token)) {
+        isAuthorized = true;
       }
     }
 

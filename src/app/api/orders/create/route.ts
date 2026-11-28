@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { generateOrderTrackingToken } from "@/lib/order-token";
 import { createClient } from "@/lib/supabase/server";
 import { createOrderSchema } from "@/lib/validators/order";
 import {
@@ -7,6 +8,7 @@ import {
   createRazorpayOrder,
 } from "@/lib/razorpay";
 import { CreateOrderApiResponse } from "@/types/razorpay";
+import { FEATURE_FLAGS } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
@@ -146,6 +148,7 @@ export async function POST(req: NextRequest) {
       id: `mock-order-${Date.now()}`,
       order_number: orderNumber,
     };
+    let trackingToken: string | null = null;
 
     if (!isPlaceholderDb) {
       const adminSupabase = createAdminClient();
@@ -196,6 +199,31 @@ export async function POST(req: NextRequest) {
         id: rpcResult.order_id,
         order_number: rpcResult.order_number,
       };
+
+      if (FEATURE_FLAGS.unguessableOrderTrackingLink) {
+        try {
+          const candidateToken = generateOrderTrackingToken();
+          const { data: tokenRow, error: tokenErr } = await (adminSupabase.from("orders") as any)
+            .select("tracking_token")
+            .eq("id", orderRecord.id)
+            .maybeSingle();
+
+          if (!tokenErr) {
+            if (tokenRow?.tracking_token) {
+              trackingToken = String(tokenRow.tracking_token);
+            } else {
+              const { error: updateTokenErr } = await (adminSupabase.from("orders") as any)
+                .update({ tracking_token: candidateToken })
+                .eq("id", orderRecord.id);
+              if (!updateTokenErr) {
+                trackingToken = candidateToken;
+              }
+            }
+          }
+        } catch {
+          // Non-blocking fallback when tracking_token column is not yet migrated
+        }
+      }
     }
 
     const responsePayload: CreateOrderApiResponse = {
@@ -205,6 +233,7 @@ export async function POST(req: NextRequest) {
       amount: summary.amountInPaise,
       currency: "INR",
       key_id: keyId,
+      tracking_token: trackingToken,
     };
 
     return NextResponse.json(responsePayload, { status: 201 });
