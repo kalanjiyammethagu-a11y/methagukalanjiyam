@@ -3,7 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   User,
   MapPin,
@@ -27,6 +27,7 @@ import {
   Heart,
   Loader2,
   Trash2,
+  RotateCcw,
 } from "lucide-react";
 import {
   PostalSealIcon,
@@ -41,6 +42,8 @@ import { useCart } from "@/context/CartContext";
 import { allBooks, type BookItem } from "@/data/books";
 import { resolveBookFrontCover } from "@/lib/book-images";
 import { localized, resolveBilingualPair } from "@/lib/i18n";
+import { buildReorderPlan } from "@/lib/cart-utils";
+import { FEATURE_FLAGS } from "@/lib/features";
 import {
   SHIPMENT_STATUS_LABELS,
   ST_COURIER_TRACKING_URL,
@@ -63,6 +66,7 @@ interface AuthSession {
 }
 
 function AccountContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const {
     locale,
@@ -112,6 +116,7 @@ function AccountContent() {
   // Cloud Orders State
   const [userOrders, setUserOrders] = React.useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = React.useState(false);
+  const [reorderingOrderId, setReorderingOrderId] = React.useState<string | null>(null);
 
   // Live Catalog for Dynamic Wishlist + Cloud Saved Addresses
   const [catalogBooks, setCatalogBooks] = React.useState<BookItem[]>(allBooks);
@@ -1026,13 +1031,80 @@ function AccountContent() {
                               </span>
                             )}
 
-                            <Link
-                              href={`/orders/${o.order_number}`}
-                              className="font-bold text-[#0A6847] dark:text-emerald-400 hover:underline flex items-center gap-1 font-tamil"
-                            >
-                              <span>{isTa ? "ரசீது & விபரம்" : "View Receipt & Timeline"}</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 ml-auto">
+                              {FEATURE_FLAGS.accountOrderReorder &&
+                                Array.isArray(o.order_items) &&
+                                o.order_items.length > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={reorderingOrderId === o.id}
+                                    onClick={async () => {
+                                      setReorderingOrderId(o.id);
+                                      try {
+                                        let latestCatalog: any[] = catalogBooks;
+                                        try {
+                                          const res = await fetch("/api/books?limit=100");
+                                          if (res.ok) {
+                                            const data = await res.json();
+                                            if (Array.isArray(data?.books) && data.books.length > 0) {
+                                              latestCatalog = data.books;
+                                            }
+                                          }
+                                        } catch {
+                                          // Fallback to loaded catalogBooks
+                                        }
+                                        const plan = buildReorderPlan(o.order_items, latestCatalog);
+                                        for (const cartItem of plan.toAdd) {
+                                          addToCart(cartItem);
+                                        }
+                                        if (plan.toAdd.length === 0) {
+                                          showToast({
+                                            type: "error",
+                                            titleTa: "நூல்கள் கையிருப்பில் இல்லை",
+                                            titleEn: "Items Out of Stock",
+                                            messageTa: `இந்த ஆர்டரில் உள்ள நூல்கள் தற்போது கையிருப்பில் இல்லை.`,
+                                            messageEn: "None of the books from this order are currently in stock.",
+                                          });
+                                          return;
+                                        }
+                                        const skippedTitles = plan.skipped.map((s) => s.title).join(", ");
+                                        showToast({
+                                          type: "success",
+                                          titleTa: `${plan.toAdd.length} நூல்கள் கூடையில் சேர்க்கப்பட்டன`,
+                                          titleEn: `${plan.toAdd.length} item${plan.toAdd.length > 1 ? "s" : ""} added to cart`,
+                                          messageTa: skippedTitles
+                                            ? `கையிருப்பு இல்லாததால் தவிர்க்கப்பட்டது: ${skippedTitles}`
+                                            : "உங்கள் கூடையில் சேர்க்கப்பட்டுள்ளது.",
+                                          messageEn: skippedTitles
+                                            ? `Skipped (out of stock/unavailable): ${skippedTitles}`
+                                            : "Ready to review in your cart.",
+                                          actionLabelTa: "கூடைக்குச் செல்",
+                                          actionLabelEn: "Go to Cart",
+                                          onAction: () => router.push("/cart"),
+                                        });
+                                      } finally {
+                                        setReorderingOrderId(null);
+                                      }
+                                    }}
+                                    className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#0A6847]/30 dark:border-emerald-500/40 bg-[#0A6847]/8 hover:bg-[#0A6847]/15 text-[#0A6847] dark:text-emerald-300 font-bold flex items-center gap-1.5 font-tamil cursor-pointer disabled:opacity-50"
+                                  >
+                                    {reorderingOrderId === o.id ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                                    ) : (
+                                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                                    )}
+                                    <span>{isTa ? "மீண்டும் வாங்கு" : "Reorder"}</span>
+                                  </button>
+                                )}
+
+                              <Link
+                                href={`/orders/${o.order_number}`}
+                                className="min-h-[44px] px-2 font-bold text-[#0A6847] dark:text-emerald-400 hover:underline flex items-center gap-1 font-tamil"
+                              >
+                                <span>{isTa ? "ரசீது & விபரம்" : "View Receipt & Timeline"}</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </div>
                           </div>
                         </GlassPanel>
                       );
