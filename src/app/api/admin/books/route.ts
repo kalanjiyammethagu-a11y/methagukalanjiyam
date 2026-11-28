@@ -10,6 +10,7 @@ import {
   sanitizeBookStoragePath,
 } from "@/lib/book-images";
 import { generateAsciiSlug, resolveBilingualPair } from "@/lib/i18n";
+import { FEATURE_FLAGS } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,30 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
+
+    // Optional stock adjustment history ledger query [F11]
+    if (
+      FEATURE_FLAGS.adminBooksInlineEditAndHistory &&
+      req.nextUrl.searchParams.get("history") === "1"
+    ) {
+      const bookId = req.nextUrl.searchParams.get("bookId")?.trim() || null;
+      let histQuery = (adminSupabase.from("stock_adjustments") as any)
+        .select("id, book_id, delta, previous_stock, new_stock, reason, adjusted_by, created_at")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (bookId) {
+        histQuery = histQuery.eq("book_id", bookId);
+      }
+      const { data: adjRows, error: adjErr } = await histQuery;
+      if (adjErr) {
+        if (adjErr.code === "PGRST205" || adjErr.code === "42P01") {
+          return NextResponse.json({ adjustments: [], schemaReady: false });
+        }
+        return NextResponse.json({ error: adjErr.message }, { status: 500 });
+      }
+      return NextResponse.json({ adjustments: adjRows || [], schemaReady: true });
+    }
+
     const { data: books, error } = await (adminSupabase.from("books") as any)
       .select("*, categories (id, name_ta, name_en, slug)")
       .order("sort_order", { ascending: true })
@@ -218,13 +243,13 @@ export async function PATCH(req: NextRequest) {
 
     // Fetch existing book to handle safe post-save storage cleanup
     let { data: existingBook, error: existingErr } = await (adminSupabase.from("books") as any)
-      .select("cover_image_path, cover_image_url, cover_front, gallery_images, slug")
+      .select("cover_image_path, cover_image_url, cover_front, gallery_images, slug, stock")
       .eq("id", id)
       .maybeSingle();
 
     if (existingErr && isMissingBookColumnError(existingErr)) {
       const legacyLookup = await (adminSupabase.from("books") as any)
-        .select("cover_image_path, cover_image_url, cover_front, slug")
+        .select("cover_image_path, cover_image_url, cover_front, slug, stock")
         .eq("id", id)
         .maybeSingle();
       existingBook = legacyLookup.data;
@@ -362,6 +387,36 @@ export async function PATCH(req: NextRequest) {
       for (const oldPath of oldGalleryPaths) {
         if (!newGalleryPaths.includes(oldPath) && oldPath !== finalCoverPath) {
           await deleteAdminAsset("books", oldPath);
+        }
+      }
+    }
+
+    // Record append-only stock_adjustments ledger entry when stock changes [F11]
+    if (FEATURE_FLAGS.adminBooksInlineEditAndHistory && updates.stock !== undefined) {
+      const previousStock = Number(existingBook?.stock ?? 0);
+      const newStock = Number(updates.stock);
+      const delta = newStock - previousStock;
+      if (delta !== 0) {
+        try {
+          const reason =
+            typeof (body as any)?.stock_reason === "string" && (body as any).stock_reason.trim()
+              ? String((body as any).stock_reason).trim().slice(0, 120)
+              : "Admin quick edit";
+          const { error: adjInsertErr } = await (
+            adminSupabase.from("stock_adjustments") as any
+          ).insert({
+            book_id: id,
+            delta,
+            previous_stock: previousStock,
+            new_stock: newStock,
+            reason,
+            adjusted_by: auth.userId || null,
+          });
+          if (adjInsertErr && adjInsertErr.code !== "PGRST205" && adjInsertErr.code !== "42P01") {
+            console.warn("Stock adjustment ledger warning:", adjInsertErr.message);
+          }
+        } catch {
+          // Non-blocking fallback when migration 030 is not yet applied
         }
       }
     }
