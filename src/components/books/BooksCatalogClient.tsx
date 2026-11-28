@@ -440,7 +440,7 @@ export function BooksCatalogClient({
                     aria-pressed={langFilter === opt.key}
                     onClick={() => setLangFilter(opt.key)}
                     className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[38px] cursor-pointer font-tamil",
+                      "px-3 py-2 rounded-lg text-xs font-semibold transition-all min-h-[44px] cursor-pointer font-tamil",
                       langFilter === opt.key
                         ? "bg-[#0A6847] text-white shadow-2xs"
                         : "text-[#555555] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white"
