@@ -136,6 +136,7 @@ export default function CartPage() {
     orderNumber: string;
     razorpayOrderId: string;
     amount: number;
+    trackingToken?: string | null;
   } | null>(null);
   const [paymentSuccess, setPaymentSuccess] = React.useState(false);
   const [userSession, setUserSession] = React.useState<{
@@ -606,6 +607,7 @@ export default function CartPage() {
         orderNumber: data.order_number,
         razorpayOrderId: data.razorpay_order_id,
         amount: data.amount,
+        trackingToken: data.tracking_token || null,
       });
     } catch (err: any) {
       console.error("Order creation failed:", err);
@@ -1463,9 +1465,14 @@ export default function CartPage() {
                             buttonClassName="w-full min-h-[48px] bg-[#0A6847] hover:bg-[#085036] text-white font-bold rounded-2xl"
                             onSuccess={() => {
                               const orderNum = createdOrder?.orderNumber;
+                              const trackTok = createdOrder?.trackingToken;
                               clearCart();
                               if (orderNum) {
-                                router.push(`/orders/${orderNum}`);
+                                const suffix =
+                                  FEATURE_FLAGS.unguessableOrderTrackingLink && trackTok
+                                    ? `?token=${encodeURIComponent(trackTok)}`
+                                    : "";
+                                router.push(`/orders/${orderNum}${suffix}`);
                               } else {
                                 setPaymentSuccess(true);
                               }
