@@ -62,6 +62,7 @@ export async function GET(_req: NextRequest) {
         shipping_address,
         order_items (
           id,
+          book_id,
           title,
           price,
           quantity,
@@ -100,6 +101,7 @@ export async function GET(_req: NextRequest) {
           shipping_address,
           order_items (
             id,
+            book_id,
             title,
             price,
             quantity,

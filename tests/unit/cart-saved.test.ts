@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildReorderPlan,
   moveSavedItemToCartList,
   removeSavedItemList,
   saveItemForLaterList,
@@ -53,4 +54,41 @@ test("saveItemForLaterList and moveSavedItemToCartList preserve items cleanly an
     step3.map((i) => i.id),
     ["book-b"]
   );
+});
+
+test("buildReorderPlan adds in-stock items capped at live stock and reports out-of-stock skips", () => {
+  const plan = buildReorderPlan(
+    [
+      { book_id: "b1", title: "Nenjuram", quantity: 4 },
+      { book_id: "b2", title: "Sold Out Volume", quantity: 1 },
+      { title: "Missing Book", quantity: 2 },
+    ],
+    [
+      {
+        id: "b1",
+        slug: "nenjuram",
+        title: "நெஞ்சுரம்",
+        title_en: "Nenjuram",
+        price: 300,
+        discount_price: 250,
+        stock: 2,
+      },
+      {
+        id: "b2",
+        slug: "sold-out",
+        title: "Sold Out Volume",
+        price: 400,
+        stock: 0,
+      },
+    ]
+  );
+
+  assert.equal(plan.toAdd.length, 1);
+  assert.equal(plan.toAdd[0].id, "b1");
+  assert.equal(plan.toAdd[0].price, 250);
+  assert.equal(plan.toAdd[0].quantity, 2);
+  assert.deepEqual(plan.skipped, [
+    { title: "Sold Out Volume", reason: "out_of_stock" },
+    { title: "Missing Book", reason: "unavailable" },
+  ]);
 });
