@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { formatINR } from "@/lib/utils";
 
 export interface EmailSendPayload {
   from: string;
@@ -305,6 +306,120 @@ export async function sendAlreadyRegisteredEmail(params: {
     return { success: true, id: data?.id };
   } catch (err: any) {
     console.error("Resend exception in sendAlreadyRegisteredEmail:", err?.message || "unknown error");
+    return { success: false, error: err?.message || "Failed to dispatch email" };
+  }
+}
+
+export interface OrderConfirmationEmailItem {
+  title: string;
+  quantity: number;
+  price: number;
+  line_total?: number;
+}
+
+/**
+ * Sends a bilingual Tamil + English order confirmation receipt & tracking link via Resend.
+ */
+export async function sendOrderConfirmationEmail(params: {
+  to: string;
+  customerName?: string | null;
+  orderNumber: string;
+  totalAmount: number;
+  items: readonly OrderConfirmationEmailItem[];
+  trackingUrl: string;
+}): Promise<EmailResult> {
+  const { to, customerName, orderNumber, totalAmount, items, trackingUrl } = params;
+  const transport = getResendTransport();
+  const safeName = escapeHtml((customerName || "வாசகர் / Reader").trim());
+  const safeOrderNumber = escapeHtml(orderNumber);
+  const safeTrackingUrl = escapeHtml(trackingUrl);
+  const totalFormatted = formatINR(totalAmount);
+
+  const itemsHtml = items
+    .map((item) => {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const lineTotal = Number(item.line_total ?? Number(item.price || 0) * qty);
+      return `<li style="margin: 6px 0; color: #44403c; font-size: 13px;">
+        <strong>${escapeHtml(item.title)}</strong> × ${qty} — ${escapeHtml(formatINR(lineTotal))}
+      </li>`;
+    })
+    .join("");
+
+  const itemsText = items
+    .map((item) => {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const lineTotal = Number(item.line_total ?? Number(item.price || 0) * qty);
+      return `• ${item.title} x${qty} — ${formatINR(lineTotal)}`;
+    })
+    .join("\n");
+
+  const subject = `மேதகு களஞ்சியம் — ஆர்டர் உறுதி (${orderNumber}) | Order Confirmed`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; padding: 32px 24px; background-color: #faf9f6; color: #1c1917; border-radius: 12px; border: 1px solid #e7e5e4;">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <h1 style="font-size: 20px; font-weight: 800; color: #0A6847; margin: 0;">மேதகு களஞ்சியம்</h1>
+        <p style="font-size: 12px; color: #57534e; margin: 4px 0 0 0;">Methagu Kalanjiyam — Order Confirmation</p>
+      </div>
+
+      <div style="background-color: #ffffff; padding: 24px; border-radius: 8px; border: 1px solid #e7e5e4;">
+        <p style="font-size: 14px; margin-top: 0;">வணக்கம் ${safeName},</p>
+        <p style="font-size: 14px; color: #44403c; line-height: 1.6;">
+          உங்கள் ஆர்டர் <strong>${safeOrderNumber}</strong> உறுதி செய்யப்பட்டது (மொத்தத் தொகை: <strong>${escapeHtml(totalFormatted)}</strong>).
+          <br />Your order <strong>${safeOrderNumber}</strong> has been confirmed.
+        </p>
+
+        <ul style="padding-left: 18px; margin: 16px 0;">
+          ${itemsHtml}
+        </ul>
+
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="${safeTrackingUrl}" style="background-color: #0A6847; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 700; display: inline-block;">
+            ஆர்டர் ரசீது & அஞ்சல் கண்காணிப்பு / Track Order
+          </a>
+        </div>
+
+        <p style="font-size: 12px; color: #78716c; line-height: 1.5; margin-bottom: 0;">
+          தமிழ்நாடு & புதுச்சேரி: 2–4 வேலை நாட்களில் ST கூரியர் / விரைவு அஞ்சல் மூலம் அனுப்பப்படும்.
+        </p>
+      </div>
+    </div>
+  `;
+
+  const text = `
+மேதகு களஞ்சியம் — ஆர்டர் உறுதி (${orderNumber})
+
+வணக்கம் ${customerName || "வாசகர்"},
+உங்கள் ஆர்டர் ${orderNumber} வெற்றிகரமாக உறுதி செய்யப்பட்டது.
+மொத்தத் தொகை / Total Paid: ${totalFormatted}
+
+நூல்கள் / Items:
+${itemsText}
+
+ஆர்டர் ரசீது & கண்காணிப்பு இணைப்பு / Tracking Link:
+${trackingUrl}
+  `.trim();
+
+  if (!transport) {
+    return { success: true, simulated: true, id: `mock-order-email-${Date.now()}` };
+  }
+
+  try {
+    const { data, error } = await transport.send({
+      from: DEFAULT_FROM,
+      to,
+      subject,
+      html,
+      text,
+    });
+
+    if (error) {
+      console.error("Resend sendOrderConfirmationEmail error:", error.message);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, id: data?.id };
+  } catch (err: any) {
+    console.error("Resend exception in sendOrderConfirmationEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
   }
 }
