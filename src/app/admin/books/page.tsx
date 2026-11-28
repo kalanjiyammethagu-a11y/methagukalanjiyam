@@ -24,8 +24,10 @@ import {
   RefreshCw,
   History,
   Save,
+  Copy,
 } from "lucide-react";
 import type { AdminBook, BookStatus } from "@/types/admin";
+import { buildDuplicateBookPayload } from "@/lib/admin-metrics";
 import { FEATURE_FLAGS, STORE_TUNABLES } from "@/lib/features";
 
 interface AdminCategoryItem {
@@ -178,6 +180,7 @@ function AdminBooksContent() {
     Record<string, { price: string; stock: string }>
   >({});
   const [savingInlineId, setSavingInlineId] = React.useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = React.useState<string | null>(null);
   const [historyBook, setHistoryBook] = React.useState<AdminBook | null>(null);
   const [historyLoading, setHistoryLoading] = React.useState(false);
   const [historyRows, setHistoryRows] = React.useState<
@@ -727,6 +730,38 @@ function AdminBooksContent() {
       // Keep empty list on network error
     } finally {
       setHistoryLoading(false);
+    }
+  };
+
+  const handleDuplicateBook = async (book: AdminBook) => {
+    if (usingFallback) {
+      showToast("Cannot duplicate fallback mock data.");
+      return;
+    }
+    setDuplicatingId(book.id);
+    try {
+      const payload = buildDuplicateBookPayload(
+        book,
+        books.map((b) => b.slug)
+      );
+      const res = await fetch("/api/admin/books", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.book) {
+        showToast(data.error || "Failed to duplicate book.");
+        return;
+      }
+      const created = mapSupabaseBook(data.book);
+      setBooks((prev) => [created, ...prev]);
+      showToast(`Created draft copy "/${created.slug}" (Stock: 0).`);
+      handleOpenEditModal(created);
+    } catch {
+      showToast("Network error duplicating book.");
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -1583,6 +1618,22 @@ function AdminBooksContent() {
                             aria-label={`Stock history for ${book.titleEn || book.title}`}
                           >
                             <History className="h-4 w-4" />
+                          </button>
+                        )}
+                        {FEATURE_FLAGS.adminBooksDuplicate && (
+                          <button
+                            type="button"
+                            disabled={duplicatingId === book.id}
+                            onClick={() => handleDuplicateBook(book)}
+                            className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-blue-600 hover:text-white disabled:opacity-40 text-gray-600 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Duplicate as draft"
+                            aria-label={`Duplicate ${book.titleEn || book.title}`}
+                          >
+                            {duplicatingId === book.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
                           </button>
                         )}
                         <button
