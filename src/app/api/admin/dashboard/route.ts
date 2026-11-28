@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { resolveBookFrontCover } from "@/lib/book-images";
+import { computeTodayAdminMetrics } from "@/lib/admin-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
     const activeOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned");
     const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
     const pendingOrders = orders.filter((o) => o.status === "pending").length;
+    const todayMetrics = computeTodayAdminMetrics(orders, books);
 
     // 30-day vs previous 30-day revenue growth
     const now = Date.now();
@@ -154,6 +156,9 @@ export async function GET(req: NextRequest) {
         totalBooks: books.length,
         lowStockCount: lowStockBooks.length,
         totalArticles: Number(articlesCountRes.count || 0),
+        todayOrdersCount: todayMetrics.todayOrdersCount,
+        todayRevenue: todayMetrics.todayRevenue,
+        pendingToShipCount: todayMetrics.pendingToShipCount,
       },
       revenueData,
       topSellingBooks,
