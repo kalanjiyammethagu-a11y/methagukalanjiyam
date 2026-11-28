@@ -415,3 +415,38 @@ html[data-font-size="extra-large"] {
     background: var(--color-surface-subtle) !important;
   }
 }
+
+/* Printable Bill of Supply & Packing Slip [F08] */
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4 portrait;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header,
+  nav,
+  footer,
+  aside {
+    display: none !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  #printable-order-slip {
+    border: 1px solid #d4d4d8 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    break-inside: avoid;
+  }
+}

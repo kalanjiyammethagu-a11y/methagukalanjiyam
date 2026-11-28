@@ -22,9 +22,11 @@ import {
   AlertTriangle,
   History,
   Package,
+  Printer,
 } from "lucide-react";
 import type { AdminOrder, OrderStatus } from "@/types/admin";
 import { formatINR } from "@/lib/utils";
+import { FEATURE_FLAGS } from "@/lib/features";
 import {
   COURIER_OPTIONS,
   SHIPMENT_STATUSES,
@@ -662,14 +664,27 @@ export default function AdminOrdersPage() {
                   #{selectedOrder.orderNumber}
                 </h3>
               </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setSelectedOrder(null)}
-                className="h-9 w-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {FEATURE_FLAGS.printableInvoiceAndSlip && (
+                  <Link
+                    href={`/orders/${encodeURIComponent(selectedOrder.orderNumber)}?print=1`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-[#0A6847] hover:text-white hover:border-[#0A6847] text-gray-700 text-xs font-bold transition-colors"
+                  >
+                    <Printer className="h-3.5 w-3.5 shrink-0" />
+                    <span>Print Packing Slip</span>
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={() => setSelectedOrder(null)}
+                  className="h-9 w-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* Customer Details */}

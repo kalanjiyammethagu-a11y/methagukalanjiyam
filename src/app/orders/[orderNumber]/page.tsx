@@ -25,7 +25,7 @@ import { GlassPanel } from "@/components/ui/GlassPanel";
 import { formatINR } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { localized } from "@/lib/i18n";
-import { FEATURE_FLAGS } from "@/lib/features";
+import { FEATURE_FLAGS, STORE_TUNABLES } from "@/lib/features";
 import { WHATSAPP_NUMBER } from "@/lib/whatsapp";
 import {
   SHIPMENT_STATUS_LABELS,
@@ -91,6 +91,8 @@ function OrderConfirmationContent() {
   const searchParams = useSearchParams();
   const orderNumber = params?.orderNumber as string;
   const urlToken = searchParams.get("token")?.trim() || "";
+  const autoPrintRequested = searchParams.get("print") === "1";
+  const autoPrintTriggeredRef = React.useRef(false);
   const { locale } = useLanguage();
   const isTa = locale === "ta";
 
@@ -131,6 +133,23 @@ function OrderConfirmationContent() {
   React.useEffect(() => {
     loadOrder();
   }, [loadOrder]);
+
+  React.useEffect(() => {
+    if (
+      FEATURE_FLAGS.printableInvoiceAndSlip &&
+      autoPrintRequested &&
+      order &&
+      order.is_authorized !== false &&
+      !autoPrintTriggeredRef.current
+    ) {
+      autoPrintTriggeredRef.current = true;
+      const timer = window.setTimeout(() => {
+        window.print();
+      }, 250);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [autoPrintRequested, order]);
 
   const handleCopyTracking = async (tid: string) => {
     try {
@@ -183,16 +202,18 @@ function OrderConfirmationContent() {
     <div className="min-h-screen pb-20 pt-4">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Breadcrumbs */}
-        <Breadcrumbs
-          locale={locale}
-          items={[
-            { label: "கூடை", labelEn: "Cart", href: "/cart" },
-            { label: `ஆர்டர் ${order.order_number}`, labelEn: `Order ${order.order_number}` },
-          ]}
-        />
+        <div className="print:hidden">
+          <Breadcrumbs
+            locale={locale}
+            items={[
+              { label: "கூடை", labelEn: "Cart", href: "/cart" },
+              { label: `ஆர்டர் ${order.order_number}`, labelEn: `Order ${order.order_number}` },
+            ]}
+          />
+        </div>
 
         {/* Hero Success Badge */}
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-neutral-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-neutral-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden print:hidden">
           <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="flex items-center gap-4">
               <div className="h-14 w-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0">
@@ -468,21 +489,27 @@ function OrderConfirmationContent() {
           );
         })()}
 
-        {/* Bill of Supply / Order Details Box (only rendered after account or phone verification) */}
+        {/* Bill of Supply / Order Details & Packing Slip (only rendered after verification) */}
         {order.is_authorized !== false && (
-        <div className="bg-white dark:bg-[#1F1F23] rounded-3xl border border-black/10 dark:border-white/10 p-6 sm:p-8 space-y-6 shadow-sm">
+        <div
+          id="printable-order-slip"
+          className="bg-white dark:bg-[#1F1F23] rounded-3xl border border-black/10 dark:border-white/10 p-6 sm:p-8 space-y-6 shadow-sm"
+        >
           {/* Header */}
           <div className="flex items-start justify-between border-b border-black/8 dark:border-white/10 pb-6">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-[#0A6847] dark:text-emerald-400 font-tamil mb-1">
                 <ArchivalWaxSealIcon className="h-4 w-4" />
-                <span>அரசு MSME பதிவு: UDYAM-TN-18-0101323</span>
+                <span>அரசு MSME பதிவு: {STORE_TUNABLES.udyamId}</span>
               </div>
               <h2 className="text-lg font-bold text-neutral-900 dark:text-zinc-100 font-tamil">
-                மேதகு களஞ்சியம் — கொள்முதல் ரசீது (Bill of Supply)
+                {STORE_TUNABLES.shopNameTa} — கொள்முதல் ரசீது / பேக்கிங் சீட்டு (Invoice & Packing Slip)
               </h2>
               <p className="text-xs text-neutral-600 dark:text-zinc-400 font-tamil mt-0.5">
-                தமிழ்நாடு, இந்தியா • WhatsApp எண் : 6384654946 (+91 63846 54946)
+                {STORE_TUNABLES.shopLocationTa} • {STORE_TUNABLES.supportPhone}
+              </p>
+              <p className="text-xs font-mono font-bold text-neutral-800 dark:text-zinc-200 mt-1">
+                Order #{order.order_number}
               </p>
             </div>
             <div className="text-right">
