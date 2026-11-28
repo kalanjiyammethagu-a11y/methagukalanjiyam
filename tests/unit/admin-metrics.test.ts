@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildDuplicateBookPayload,
   computeTodayAdminMetrics,
   filterAdminOrdersByDateAndQueue,
   getIstStartOfDayUtcMs,
@@ -106,4 +107,27 @@ test("filterAdminOrdersByDateAndQueue and serializeAdminOrdersCsv handle date ra
     status: "shipped",
   });
   assert.equal(invalidBulk.success, false);
+});
+
+test("buildDuplicateBookPayload generates collision-safe draft copy with zero stock and detached cover path", () => {
+  const payload = buildDuplicateBookPayload(
+    {
+      slug: "nenjuram",
+      title: "நெஞ்சுரம்",
+      titleTa: "நெஞ்சுரம்",
+      titleEn: "Nenjuram",
+      author: "Author",
+      price: 250,
+      image: "https://example.supabase.co/storage/v1/object/public/books/nenjuram.webp",
+    },
+    ["nenjuram", "nenjuram-copy"]
+  );
+
+  assert.equal(payload.slug, "nenjuram-copy-2");
+  assert.equal(payload.title_en, "Nenjuram (Copy)");
+  assert.equal(payload.title_ta, "நெஞ்சுரம் (நகல்)");
+  assert.equal(payload.status, "draft");
+  assert.equal(payload.stock, 0);
+  assert.equal(payload.is_featured, false);
+  assert.equal(payload.cover_image_path, null);
 });

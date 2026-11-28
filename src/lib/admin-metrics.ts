@@ -1,4 +1,5 @@
 import { STORE_TUNABLES, escapeCsvCell } from "@/lib/features";
+import { generateAsciiSlug } from "@/lib/i18n";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -175,4 +176,80 @@ export function serializeAdminOrdersCsv(orders: readonly CsvExportableAdminOrder
   });
 
   return [header, ...rows].join("\r\n");
+}
+
+export interface DuplicateBookSource {
+  slug: string;
+  title: string;
+  titleTa?: string | null;
+  titleEn?: string | null;
+  author: string;
+  authorTa?: string | null;
+  authorEn?: string | null;
+  descriptionTa?: string | null;
+  descriptionEn?: string | null;
+  publisher?: string | null;
+  publisherTa?: string | null;
+  publisherEn?: string | null;
+  quoteTa?: string | null;
+  quoteEn?: string | null;
+  price: number;
+  categoryId?: string | null;
+  image?: string | null;
+  coverAltEn?: string | null;
+  coverAltTa?: string | null;
+  whatsappLink?: string | null;
+}
+
+/**
+ * Builds a draft copy payload with a unique ASCII slug, zero stock, and detached storage asset ownership.
+ */
+export function buildDuplicateBookPayload(
+  source: DuplicateBookSource,
+  existingSlugs: readonly string[]
+) {
+  const taken = new Set(existingSlugs.map((s) => String(s || "").toLowerCase()));
+  const rawBase = generateAsciiSlug(source.slug || source.titleEn || source.title, "book");
+  const cleanBase = rawBase.replace(/-+$/, "");
+  let candidate = `${cleanBase}-copy`;
+  let suffix = 2;
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `${cleanBase}-copy-${suffix}`;
+    suffix += 1;
+  }
+
+  const baseTitleEn = (source.titleEn || source.title || "Untitled").trim();
+  const baseTitleTa = (source.titleTa || source.title || "").trim();
+  const titleEnCopy = `${baseTitleEn} (Copy)`;
+  const titleTaCopy = baseTitleTa ? `${baseTitleTa} (நகல்)` : null;
+
+  return {
+    slug: candidate,
+    title: titleTaCopy || titleEnCopy,
+    title_en: titleEnCopy,
+    title_ta: titleTaCopy,
+    author: source.authorTa || source.authorEn || source.author || "Methagu Kalanjiyam",
+    author_en: source.authorEn || source.author || null,
+    author_ta: source.authorTa || null,
+    description: source.descriptionTa || source.descriptionEn || null,
+    description_en: source.descriptionEn || null,
+    description_ta: source.descriptionTa || null,
+    publisher: source.publisherTa || source.publisherEn || source.publisher || "மேதகு களஞ்சியம்",
+    publisher_en: source.publisherEn || "Methagu Kalanjiyam",
+    publisher_ta: source.publisherTa || source.publisher || "மேதகு களஞ்சியம்",
+    quote_en: source.quoteEn || null,
+    quote_ta: source.quoteTa || null,
+    price: Number(source.price) > 0 ? Number(source.price) : 100,
+    stock: 0,
+    category_id: source.categoryId || null,
+    is_featured: false,
+    cover_image_url: source.image || null,
+    cover_image_path: null,
+    cover_is_front: true,
+    cover_alt_en: source.coverAltEn || null,
+    cover_alt_ta: source.coverAltTa || null,
+    gallery_images: [],
+    whatsapp_link: source.whatsappLink || null,
+    status: "draft" as const,
+  };
 }
