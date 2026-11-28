@@ -12,6 +12,9 @@ import {
   ShoppingBag,
   Truck,
   ShieldCheck,
+  MessageCircle,
+  MapPin,
+  Sparkles,
 } from "lucide-react";
 import {
   PostalSealIcon,
@@ -26,6 +29,14 @@ import { formatINR, cn } from "@/lib/utils";
 import { getSupabaseStorageUrl } from "@/lib/book-images";
 import type { BookItem } from "@/data/books";
 import { localized } from "@/lib/i18n";
+import {
+  FEATURE_FLAGS,
+  STORE_TUNABLES,
+  TRUST_STRIP_ITEMS,
+  estimateDeliveryByPincode,
+  isValidIndianPincode,
+} from "@/lib/features";
+import { getGeneralWhatsAppUrl, getWhatsAppOrderUrl } from "@/lib/whatsapp";
 
 export interface BookDetailClientProps {
   book: BookItem;
@@ -118,10 +129,33 @@ export function BookDetailClient({ book }: BookDetailClientProps) {
   const { addToCart } = useCart();
   const [quantity, setQuantity] = React.useState(1);
   const [activeTab, setActiveTab] = React.useState<"description" | "details">("description");
+  const [pincodeInput, setPincodeInput] = React.useState("");
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("mk_delivery_address");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.pincode === "string" && /^\d{6}$/.test(parsed.pincode.trim())) {
+          setPincodeInput(parsed.pincode.trim());
+        }
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+  }, []);
 
   const isSoldOut = book.stock <= 0;
+  const isLowStock =
+    FEATURE_FLAGS.productLowStockUrgency &&
+    !isSoldOut &&
+    book.stock <= STORE_TUNABLES.lowStockThreshold;
   const isTa = locale === "ta";
   const isSaved = wishlist.includes(book.id);
+  const pincodeCheck = React.useMemo(
+    () => (pincodeInput.trim().length === 6 ? estimateDeliveryByPincode(pincodeInput) : null),
+    [pincodeInput]
+  );
 
   // Robust image fallback state
   const [imgSrc, setImgSrc] = React.useState<string>(book.image || "/images/books/book-placeholder.webp");
@@ -191,20 +225,52 @@ export function BookDetailClient({ book }: BookDetailClientProps) {
             )}
           </div>
 
-          {/* Stock Status Badge (Binary: In Stock or Out of Stock only) */}
-          <div>
+          {/* Stock Status & Urgency Badge */}
+          <div className="flex flex-wrap items-center gap-2">
             {isSoldOut ? (
               <Badge variant="sold_out">
                 {isTa ? "கையிருப்பில் இல்லை" : "Out of Stock"}
               </Badge>
             ) : (
-              <Badge variant="in_stock">
-                <Check className="h-3 w-3" />
-                <span>{isTa ? "இருப்பில் உள்ளது" : "In Stock"}</span>
-              </Badge>
+              <>
+                <Badge variant="in_stock">
+                  <Check className="h-3 w-3" />
+                  <span>{isTa ? "இருப்பில் உள்ளது" : "In Stock"}</span>
+                </Badge>
+                {isLowStock && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-tamil">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    {isTa ? `மீதம் ${book.stock} பிரதிகள் மட்டுமே!` : `Only ${book.stock} left!`}
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>
+
+        {/* Out-of-Stock Quick WhatsApp Notification CTA */}
+        {isSoldOut && FEATURE_FLAGS.productWhatsappShareAndAsk && (
+          <div className="p-4 rounded-2xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/30 space-y-2.5">
+            <p className="text-xs sm:text-sm font-semibold text-amber-950 dark:text-amber-200 font-tamil">
+              {isTa
+                ? "இந்த நூல் தற்போது கையிருப்பில் இல்லை. மறுபதிப்பு / கையிருப்பு வந்ததும் அறிய WhatsApp மூலம் தெரிவிக்கவும்."
+                : "Currently sold out. Tap below to ask or get notified on WhatsApp when back in stock."}
+            </p>
+            <a
+              href={getGeneralWhatsAppUrl(
+                `வணக்கம் மேதகு களஞ்சியம், "${book.title}" நூல் மீண்டும் கையிருப்பில் வரும்போது எனக்குத் தெரிவிக்கவும்.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0A6847] hover:bg-[#085237] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors font-tamil"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>
+                {isTa ? "கையிருப்பு வந்ததும் அறிவிக்கவும் (WhatsApp)" : "Tell me when it's back"}
+              </span>
+            </a>
+          </div>
+        )}
 
         {/* Quantity + Dual Purchase Actions */}
         {!isSoldOut && (
@@ -260,15 +326,109 @@ export function BookDetailClient({ book }: BookDetailClientProps) {
               </button>
             </div>
 
-            {/* Fast Delivery Timeline Reassurance */}
-            <div className="p-3 rounded-xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200 font-tamil">
-              <Truck className="h-4 w-4 text-[#0A6847] dark:text-emerald-400 shrink-0" />
-              <span>
-                {isTa
-                  ? "தமிழ்நாடு: 2-3 நாட்களில் ST கூரியர் / விரைவு அஞ்சல் வழி விரைவு வழங்கல்"
-                  : "Tamil Nadu: 2-3 Days Fast Delivery via ST Courier / India Post"}
-              </span>
+            {/* Fast Delivery Timeline Reassurance + Pincode Checker */}
+            <div className="p-3 rounded-xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-200 font-tamil">
+              <div className="flex items-center gap-2">
+                <Truck className="h-4 w-4 text-[#0A6847] dark:text-emerald-400 shrink-0" />
+                <span>
+                  {isTa
+                    ? "தமிழ்நாடு: 2-3 நாட்களில் ST கூரியர் / விரைவு அஞ்சல் வழி விரைவு வழங்கல்"
+                    : "Tamil Nadu: 2-3 Days Fast Delivery via ST Courier / India Post"}
+                </span>
+              </div>
+
+              {FEATURE_FLAGS.productPincodeDeliveryEstimate && (
+                <div className="pt-2 border-t border-black/6 dark:border-white/10 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="book-pincode-eta"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-[#0A6847] dark:text-emerald-400 shrink-0" />
+                      <span>{isTa ? "அஞ்சல் குறியீடு (PIN) சரிபார்க்க:" : "Check delivery by PIN:"}</span>
+                    </label>
+                    <input
+                      id="book-pincode-eta"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pincodeInput}
+                      onChange={(e) => setPincodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="600001"
+                      className="w-28 min-h-[44px] px-3 py-1.5 rounded-lg border border-black/15 dark:border-white/15 bg-white dark:bg-zinc-900 text-base sm:text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/40"
+                    />
+                  </div>
+                  {pincodeInput.trim().length > 0 && pincodeInput.trim().length < 6 && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {isTa ? "6 இலக்க இந்திய PIN குறியீட்டை உள்ளிடவும்" : "Enter a valid 6-digit Indian PIN code"}
+                    </p>
+                  )}
+                  {pincodeInput.trim().length === 6 && !isValidIndianPincode(pincodeInput) && (
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">
+                      {isTa ? "செல்லுபடியாகாத அஞ்சல் குறியீடு" : "Invalid 6-digit PIN code"}
+                    </p>
+                  )}
+                  {pincodeCheck?.valid && (
+                    <p className="text-[11px] text-[#0A6847] dark:text-emerald-400 font-semibold">
+                      {isTa ? pincodeCheck.etaTa : pincodeCheck.etaEn} •{" "}
+                      {isTa ? `அஞ்சல் கட்டணம்: ₹${pincodeCheck.fee}` : `Shipping: ₹${pincodeCheck.fee}`} (
+                      {isTa ? pincodeCheck.carrierTa : pincodeCheck.carrierEn})
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
+
+            {/* One-tap WhatsApp Order & Share Actions */}
+            {FEATURE_FLAGS.productWhatsappShareAndAsk && (
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={getWhatsAppOrderUrl(
+                    book.title,
+                    book.discountPrice ?? book.price,
+                    book.slug,
+                    quantity
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl border border-[#0A6847]/30 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/40 text-[#0A6847] dark:text-emerald-300 hover:bg-emerald-100/70 text-xs font-bold transition-colors font-tamil"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <span>{isTa ? "WhatsApp வழி வாங்க / கேட்க" : "Ask / Order via WhatsApp"}</span>
+                </a>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `${isTa ? book.title : book.titleEn} — ${formatINR(book.discountPrice ?? book.price)} https://methagukalanjiyam.in/books/${book.slug}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-black/12 dark:border-white/15 text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 text-xs font-semibold transition-colors font-tamil"
+                >
+                  <Share2 className="h-4 w-4 shrink-0" />
+                  <span>{isTa ? "WhatsApp-ல் பகிர்க" : "Share on WhatsApp"}</span>
+                </a>
+              </div>
+            )}
+
+            {/* Trust Strip (Compact Config-Driven 4-Badge Guarantee) */}
+            {FEATURE_FLAGS.productTrustStrip && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {TRUST_STRIP_ITEMS.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-2.5 rounded-xl bg-white/70 dark:bg-zinc-900/60 border border-black/8 dark:border-white/10 space-y-0.5"
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0A6847] dark:text-emerald-400 font-tamil">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                      <span>{isTa ? item.titleTa : item.titleEn}</span>
+                    </div>
+                    <p className="text-[10px] text-zinc-600 dark:text-zinc-400 font-tamil">
+                      {isTa ? item.descTa : item.descEn}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Trust Signals near Primary CTA */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-[#555555] dark:text-zinc-400 font-tamil">
