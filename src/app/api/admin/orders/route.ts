@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
-import { adminOrderTrackingUpdateSchema } from "@/lib/validators/admin";
+import {
+  adminOrderBulkUpdateSchema,
+  adminOrderTrackingUpdateSchema,
+} from "@/lib/validators/admin";
+import { FEATURE_FLAGS } from "@/lib/features";
 import {
   ST_COURIER_DEFAULT_NAME,
   findDuplicateTrackingOrders,
@@ -121,6 +125,89 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json();
+
+    // Bulk status update branch [F10]
+    if (FEATURE_FLAGS.adminOrdersBulkAndCsv && Array.isArray((body as any)?.orderIds)) {
+      const bulkParsed = adminOrderBulkUpdateSchema.safeParse(body);
+      if (!bulkParsed.success) {
+        return NextResponse.json(
+          {
+            error:
+              bulkParsed.error.issues[0]?.message ||
+              "Invalid bulk order update payload.",
+            details: bulkParsed.error.flatten(),
+          },
+          { status: 400 }
+        );
+      }
+
+      const { orderIds, status: requestedStatus } = bulkParsed.data;
+      const adminSupabase = createAdminClient();
+      const nowIso = new Date().toISOString();
+      const dbStatus = requestedStatus === "shipped" ? "dispatched" : requestedStatus;
+      const shipmentStatus = normalizeShipmentStatus(undefined, dbStatus, null);
+
+      const extendedPayload: Record<string, any> = {
+        updated_at: nowIso,
+        status: dbStatus,
+        shipment_status: shipmentStatus,
+      };
+      const legacyPayload: Record<string, any> = {
+        updated_at: nowIso,
+        status: dbStatus,
+      };
+      if (dbStatus === "dispatched") {
+        extendedPayload.shipped_at = nowIso;
+        extendedPayload.dispatched_at = nowIso;
+        legacyPayload.dispatched_at = nowIso;
+      } else if (dbStatus === "delivered") {
+        extendedPayload.delivered_at = nowIso;
+        legacyPayload.delivered_at = nowIso;
+      }
+
+      let updatedRows: any[] = [];
+      let bulkErr: any = null;
+
+      ({ data: updatedRows, error: bulkErr } = await (adminSupabase.from("orders") as any)
+        .update(extendedPayload)
+        .in("id", orderIds)
+        .select(`*, order_items (*)`));
+
+      if (bulkErr && isSchemaMissingError(bulkErr)) {
+        ({ data: updatedRows, error: bulkErr } = await (adminSupabase.from("orders") as any)
+          .update(legacyPayload)
+          .in("id", orderIds)
+          .select(`*, order_items (*)`));
+      }
+
+      if (bulkErr) {
+        console.error("Bulk order update failed:", bulkErr);
+        return NextResponse.json({ error: bulkErr.message }, { status: 500 });
+      }
+
+      const rows = Array.isArray(updatedRows) ? updatedRows : [];
+      if (rows.length > 0) {
+        const eventsPayload = rows.map((r: any) => ({
+          order_id: r.id,
+          status: shipmentStatus,
+          note: `Bulk status update (${requestedStatus}) by admin`,
+          changed_by: auth.userId || null,
+        }));
+        const { error: evErr } = await (
+          adminSupabase.from("order_shipment_events") as any
+        ).insert(eventsPayload);
+        if (evErr && !isSchemaMissingError(evErr)) {
+          console.warn("Bulk shipment events insert warning:", evErr);
+        }
+      }
+
+      return NextResponse.json({
+        updatedCount: rows.length,
+        orders: rows,
+        message: `Updated ${rows.length} order(s) to ${requestedStatus}`,
+      });
+    }
+
     const parseResult = adminOrderTrackingUpdateSchema.safeParse(body);
     if (!parseResult.success) {
       return NextResponse.json(
