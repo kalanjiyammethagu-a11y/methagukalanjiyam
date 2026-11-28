@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import {
   BookOpen,
   Plus,
@@ -21,8 +22,11 @@ import {
   Star,
   Tag,
   RefreshCw,
+  History,
+  Save,
 } from "lucide-react";
 import type { AdminBook, BookStatus } from "@/types/admin";
+import { FEATURE_FLAGS, STORE_TUNABLES } from "@/lib/features";
 
 interface AdminCategoryItem {
   id: string;
@@ -154,18 +158,38 @@ function cmsStatusBadge(status?: "draft" | "published") {
   );
 }
 
-export default function AdminBooksPage() {
+function AdminBooksContent() {
+  const searchParams = useSearchParams();
+  const initialInventoryFilter =
+    searchParams.get("filter") === "low-stock" ? "low_stock" : "all";
+
   const [books, setBooks] = React.useState<AdminBook[]>([]);
   const [usingFallback, setUsingFallback] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("all");
-  const [selectedStatus, setSelectedStatus] = React.useState("all");
+  const [selectedStatus, setSelectedStatus] = React.useState(initialInventoryFilter);
   const [selectedCmsStatus, setSelectedCmsStatus] = React.useState("all");
   const [selectedCoverFilter, setSelectedCoverFilter] = React.useState<"all" | "best_sellers" | "needs_cover" | "missing_tamil">("all");
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [categoriesList, setCategoriesList] = React.useState<AdminCategoryItem[]>([]);
   const [togglingFeaturedId, setTogglingFeaturedId] = React.useState<string | null>(null);
+  const [inlineDrafts, setInlineDrafts] = React.useState<
+    Record<string, { price: string; stock: string }>
+  >({});
+  const [savingInlineId, setSavingInlineId] = React.useState<string | null>(null);
+  const [historyBook, setHistoryBook] = React.useState<AdminBook | null>(null);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [historyRows, setHistoryRows] = React.useState<
+    Array<{
+      id: string;
+      delta: number;
+      previous_stock: number;
+      new_stock: number;
+      reason: string;
+      created_at: string;
+    }>
+  >([]);
 
   // Category Management Modal State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = React.useState(false);
@@ -620,6 +644,89 @@ export default function AdminBooksPage() {
       showToast("Network error updating stock quantity.");
     } finally {
       setUpdatingStockId(null);
+    }
+  };
+
+  const handleSaveInlinePriceStock = async (book: AdminBook) => {
+    if (usingFallback) {
+      showToast("Cannot inline-edit fallback mock data.");
+      return;
+    }
+    const draft = inlineDrafts[book.id];
+    const nextPrice = Number(draft?.price ?? book.price);
+    const nextStock = Number(draft?.stock ?? book.stock);
+    if (!Number.isFinite(nextPrice) || nextPrice <= 0) {
+      showToast("Price must be greater than ₹0.");
+      return;
+    }
+    if (!Number.isInteger(nextStock) || nextStock < 0) {
+      showToast("Stock must be a non-negative integer.");
+      return;
+    }
+    setSavingInlineId(book.id);
+    try {
+      const res = await fetch("/api/admin/books", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: book.id,
+          price: nextPrice,
+          stock: nextStock,
+          stock_reason: "Inline table quick edit",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Failed to save inline edits.");
+        return;
+      }
+      const updated = data.book ? mapSupabaseBook(data.book) : null;
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === book.id
+            ? updated || {
+                ...b,
+                price: nextPrice,
+                stock: nextStock,
+                status: (nextStock <= 0
+                  ? "out_of_stock"
+                  : nextStock <= STORE_TUNABLES.lowStockThreshold
+                    ? "low_stock"
+                    : "in_stock") as BookStatus,
+              }
+            : b
+        )
+      );
+      setInlineDrafts((prev) => {
+        const next = { ...prev };
+        delete next[book.id];
+        return next;
+      });
+      showToast(`Saved ₹${nextPrice} · ${nextStock} in stock.`);
+    } catch {
+      showToast("Network error saving inline edits.");
+    } finally {
+      setSavingInlineId(null);
+    }
+  };
+
+  const openStockHistoryModal = async (book: AdminBook) => {
+    setHistoryBook(book);
+    setHistoryRows([]);
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(
+        `/api/admin/books?history=1&bookId=${encodeURIComponent(book.id)}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.adjustments)) {
+        setHistoryRows(data.adjustments);
+      }
+    } catch {
+      // Keep empty list on network error
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -1349,10 +1456,32 @@ export default function AdminBooksPage() {
                       {book.categoryTa || book.categoryEn}
                     </td>
                     <td className="py-3.5 px-4 font-mono font-bold text-gray-900">
-                      {formatINR(book.price)}
+                      {FEATURE_FLAGS.adminBooksInlineEditAndHistory ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-gray-400 text-xs">₹</span>
+                          <input
+                            type="number"
+                            min={1}
+                            aria-label={`Price for ${book.titleEn || book.title}`}
+                            value={inlineDrafts[book.id]?.price ?? String(book.price)}
+                            onChange={(e) =>
+                              setInlineDrafts((prev) => ({
+                                ...prev,
+                                [book.id]: {
+                                  price: e.target.value,
+                                  stock: prev[book.id]?.stock ?? String(book.stock),
+                                },
+                              }))
+                            }
+                            className="w-16 px-2 py-1 rounded-lg border border-gray-200 bg-white text-xs font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[34px]"
+                          />
+                        </div>
+                      ) : (
+                        formatINR(book.price)
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono font-bold">
-                      <div className="inline-flex items-center gap-1.5">
+                      <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           disabled={updatingStockId === book.id || book.stock <= 0}
@@ -1362,7 +1491,26 @@ export default function AdminBooksPage() {
                         >
                           -
                         </button>
-                        <span className="w-8 text-center tabular-nums">{book.stock}</span>
+                        {FEATURE_FLAGS.adminBooksInlineEditAndHistory ? (
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`Stock for ${book.titleEn || book.title}`}
+                            value={inlineDrafts[book.id]?.stock ?? String(book.stock)}
+                            onChange={(e) =>
+                              setInlineDrafts((prev) => ({
+                                ...prev,
+                                [book.id]: {
+                                  price: prev[book.id]?.price ?? String(book.price),
+                                  stock: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-14 px-1.5 py-1 rounded-lg border border-gray-200 bg-white text-center text-xs font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[30px]"
+                          />
+                        ) : (
+                          <span className="w-8 text-center tabular-nums">{book.stock}</span>
+                        )}
                         <button
                           type="button"
                           disabled={updatingStockId === book.id}
@@ -1372,6 +1520,22 @@ export default function AdminBooksPage() {
                         >
                           +
                         </button>
+                        {FEATURE_FLAGS.adminBooksInlineEditAndHistory && inlineDrafts[book.id] && (
+                          <button
+                            type="button"
+                            disabled={savingInlineId === book.id}
+                            onClick={() => handleSaveInlinePriceStock(book)}
+                            title="Save inline price & stock"
+                            aria-label={`Save price and stock for ${book.titleEn || book.title}`}
+                            className="h-7 px-2 rounded-lg bg-[#0A6847] hover:bg-[#085237] text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer ml-1"
+                          >
+                            {savingInlineId === book.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Save className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-center">
@@ -1410,6 +1574,17 @@ export default function AdminBooksPage() {
                     <td className="py-3.5 px-4">{statusBadge(book.status)}</td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {FEATURE_FLAGS.adminBooksInlineEditAndHistory && (
+                          <button
+                            type="button"
+                            onClick={() => openStockHistoryModal(book)}
+                            className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-emerald-600 hover:text-white text-gray-600 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Stock adjustment history"
+                            aria-label={`Stock history for ${book.titleEn || book.title}`}
+                          >
+                            <History className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(book)}
@@ -2297,6 +2472,76 @@ export default function AdminBooksPage() {
           </div>
         </div>
       )}
+
+      {/* Stock Adjustment History Modal [F11] */}
+      {historyBook && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 p-6 space-y-4 max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Stock Adjustment Ledger</h3>
+                <p className="text-xs text-gray-500 mt-0.5 truncate max-w-sm">
+                  {historyBook.titleEn || historyBook.title} · Current: {historyBook.stock}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close stock history"
+                onClick={() => setHistoryBook(null)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto flex-1 space-y-2">
+              {historyLoading ? (
+                <div className="py-10 flex items-center justify-center text-gray-400 text-xs gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#0A6847]" />
+                  <span>Loading history...</span>
+                </div>
+              ) : historyRows.length === 0 ? (
+                <p className="py-10 text-center text-xs text-gray-500">
+                  No stock adjustments logged yet for this publication.
+                </p>
+              ) : (
+                historyRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold text-gray-900 block">{row.reason}</span>
+                      <span className="text-[11px] text-gray-500 font-mono">
+                        {row.previous_stock} → {row.new_stock} ({row.delta > 0 ? `+${row.delta}` : row.delta})
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-gray-400 shrink-0">
+                      {new Date(row.created_at).toLocaleString("en-IN", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function AdminBooksPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="py-16 flex items-center justify-center text-gray-400">
+          <Loader2 className="h-6 w-6 animate-spin text-[#0A6847]" />
+        </div>
+      }
+    >
+      <AdminBooksContent />
+    </React.Suspense>
   );
 }
