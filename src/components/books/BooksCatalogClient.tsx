@@ -10,8 +10,14 @@ import { BookCard, type BookCardData } from "@/components/books/BookCard";
 import { useLanguage } from "@/context/LanguageContext";
 import { cn } from "@/lib/utils";
 import { allBooks } from "@/data/books";
-import { useSearchParams } from "next/navigation";
-import { matchesSearchQuery } from "@/lib/search";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  filterAndSortBooks,
+  type CatalogLangFilter,
+  type CatalogPriceRange,
+  type CatalogSortOption,
+} from "@/lib/search";
+import { FEATURE_FLAGS } from "@/lib/features";
 import { resolveBookFrontCover } from "@/lib/book-images";
 import { resolveBilingualPair } from "@/lib/i18n";
 
@@ -23,7 +29,7 @@ const defaultCategoryOptions: CategoryOption[] = [
   { slug: "political", labelTa: "அரசியல்", labelEn: "Political" },
 ];
 
-type SortOption = "relevance" | "price-low" | "price-high" | "name";
+type SortOption = CatalogSortOption;
 
 const BOOKS_PER_PAGE = 9;
 
@@ -35,15 +41,37 @@ export function BooksCatalogClient({
   initialCategories?: CategoryOption[];
 } = {}) {
   const { locale } = useLanguage();
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const urlQuery = searchParams.get("q") || "";
   const urlCategory = searchParams.get("category") || "all";
-  const urlSort = (searchParams.get("sort") as SortOption) || "relevance";
+  const rawSort = searchParams.get("sort");
+  const urlSort: SortOption =
+    rawSort === "newest" ||
+    rawSort === "price-low" ||
+    rawSort === "price-high" ||
+    rawSort === "name"
+      ? rawSort
+      : "relevance";
+  const urlBestSellers = searchParams.get("bestSellers") === "1";
+  const urlInStock = searchParams.get("inStock") === "1";
+  const rawPrice = searchParams.get("price");
+  const urlPriceRange: CatalogPriceRange =
+    rawPrice === "under200" || rawPrice === "200to500" || rawPrice === "over500"
+      ? rawPrice
+      : "all";
+  const rawLang = searchParams.get("lang");
+  const urlLang: CatalogLangFilter =
+    rawLang === "ta" || rawLang === "en" ? rawLang : "all";
 
   const [search, setSearch] = React.useState(urlQuery);
   const [selectedCategory, setSelectedCategory] = React.useState(urlCategory);
   const [sortBy, setSortBy] = React.useState<SortOption>(urlSort);
-  const [bestSellersOnly, setBestSellersOnly] = React.useState(false);
+  const [bestSellersOnly, setBestSellersOnly] = React.useState(urlBestSellers);
+  const [inStockOnly, setInStockOnly] = React.useState(urlInStock);
+  const [priceRange, setPriceRange] = React.useState<CatalogPriceRange>(urlPriceRange);
+  const [langFilter, setLangFilter] = React.useState<CatalogLangFilter>(urlLang);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [viewMode, setViewMode] = React.useState<"grid" | "list">("grid");
   const [categoryOptions, setCategoryOptions] = React.useState<CategoryOption[]>(
@@ -131,6 +159,8 @@ export function BooksCatalogClient({
                 featured: Boolean(b.is_featured || b.featured),
                 year: b.published_year || b.publication_year || b.year,
                 pages: b.pages,
+                createdAt: b.created_at || null,
+                language: b.language || null,
               };
             });
             setLiveBooks(mapped);
@@ -146,66 +176,62 @@ export function BooksCatalogClient({
     };
   }, []);
 
+  // Sync filter changes cleanly to URL query params for shareable / reload-safe views
+  React.useEffect(() => {
+    if (!FEATURE_FLAGS.urlSyncedBookFilters) return;
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (selectedCategory !== "all") params.set("category", selectedCategory);
+    if (sortBy !== "relevance") params.set("sort", sortBy);
+    if (bestSellersOnly) params.set("bestSellers", "1");
+    if (inStockOnly) params.set("inStock", "1");
+    if (priceRange !== "all") params.set("price", priceRange);
+    if (langFilter !== "all") params.set("lang", langFilter);
+
+    const nextQs = params.toString();
+    const currentQs = searchParams.toString();
+    if (nextQs !== currentQs) {
+      router.replace(nextQs ? `${pathname}?${nextQs}` : pathname, { scroll: false });
+    }
+  }, [
+    search,
+    selectedCategory,
+    sortBy,
+    bestSellersOnly,
+    inStockOnly,
+    priceRange,
+    langFilter,
+    pathname,
+    router,
+    searchParams,
+  ]);
+
   // Filter → Sort → Paginate pipeline
   const processedBooks = React.useMemo(() => {
-    let books = [...liveBooks];
-
-    // Search filter (searches both Tamil and English titles/authors + phonetic Tanglish matching)
-    if (search.trim()) {
-      books = books.filter((b) =>
-        matchesSearchQuery(search, [
-          b.title,
-          b.titleEn,
-          b.author,
-          b.authorEn,
-          b.categoryTa,
-          b.categoryEn,
-        ])
-      );
-    }
-
-    // Category filter
-    if (selectedCategory !== "all") {
-      books = books.filter((b) => {
-        const cat = b.categoryTa.toLowerCase();
-        const catEn = b.categoryEn.toLowerCase();
-        return (
-          b.categorySlug === selectedCategory ||
-          cat.includes(selectedCategory) ||
-          catEn.includes(selectedCategory)
-        );
-      });
-    }
-
-    if (bestSellersOnly) {
-      books = books.filter((b) => Boolean(b.featured));
-    }
-
-    // Sort
-    switch (sortBy) {
-      case "price-low":
-        books.sort((a, b) => (a.discountPrice ?? a.price) - (b.discountPrice ?? b.price));
-        break;
-      case "price-high":
-        books.sort((a, b) => (b.discountPrice ?? b.price) - (a.discountPrice ?? a.price));
-        break;
-      case "name":
-        books.sort((a, b) => a.title.localeCompare(b.title, "ta"));
-        break;
-      case "relevance":
-      default:
-        // Featured books first, then preservation order
-        books.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
-        break;
-    }
-
-    return books;
-  }, [liveBooks, search, selectedCategory, bestSellersOnly, sortBy]);
+    return filterAndSortBooks(liveBooks, {
+      query: search,
+      category: selectedCategory,
+      bestSellersOnly,
+      inStockOnly: FEATURE_FLAGS.urlSyncedBookFilters ? inStockOnly : false,
+      priceRange: FEATURE_FLAGS.urlSyncedBookFilters ? priceRange : "all",
+      lang: FEATURE_FLAGS.urlSyncedBookFilters ? langFilter : "all",
+      sortBy,
+    });
+  }, [
+    liveBooks,
+    search,
+    selectedCategory,
+    bestSellersOnly,
+    inStockOnly,
+    priceRange,
+    langFilter,
+    sortBy,
+  ]);
 
   // Reset page when filter/search changes
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [search, selectedCategory, bestSellersOnly, sortBy]);
+  }, [search, selectedCategory, bestSellersOnly, inStockOnly, priceRange, langFilter, sortBy]);
 
   const totalPages = Math.ceil(processedBooks.length / BOOKS_PER_PAGE);
   const pagedBooks = processedBooks.slice(
@@ -314,6 +340,11 @@ export function BooksCatalogClient({
                   <option value="relevance">
                     {locale === "ta" ? "முன்னுரிமை (Relevance)" : "Relevance"}
                   </option>
+                  {FEATURE_FLAGS.urlSyncedBookFilters && (
+                    <option value="newest">
+                      {locale === "ta" ? "புதிய வெளியீடுகள்" : "Newest First"}
+                    </option>
+                  )}
                   <option value="price-low">
                     {locale === "ta" ? "விலை: குறைவு முதல்" : "Price: Low to High"}
                   </option>
@@ -365,6 +396,62 @@ export function BooksCatalogClient({
             onSelect={setSelectedCategory}
             locale={locale}
           />
+
+          {/* Compact Quick Filters (Stock, Price Bracket, Language) */}
+          {FEATURE_FLAGS.urlSyncedBookFilters && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                aria-pressed={inStockOnly}
+                onClick={() => setInStockOnly((prev) => !prev)}
+                className={cn(
+                  "px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all min-h-[44px] cursor-pointer flex items-center gap-1.5 font-tamil shrink-0",
+                  inStockOnly
+                    ? "bg-[#0A6847] text-white border-[#0A6847] shadow-xs"
+                    : "bg-white/80 dark:bg-zinc-900 border-black/12 dark:border-white/15 text-[#333333] dark:text-zinc-200 hover:border-[#0A6847]/40"
+                )}
+              >
+                <span>{locale === "ta" ? "இருப்பில் உள்ளவை" : "In Stock Only"}</span>
+              </button>
+
+              <select
+                aria-label={locale === "ta" ? "விலை வரம்பு" : "Price Range"}
+                value={priceRange}
+                onChange={(e) => setPriceRange(e.target.value as CatalogPriceRange)}
+                className="px-3 py-2 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-zinc-900 text-xs font-semibold text-[#111111] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/40 font-tamil cursor-pointer min-h-[44px]"
+              >
+                <option value="all">{locale === "ta" ? "அனைத்து விலை" : "All Prices"}</option>
+                <option value="under200">{locale === "ta" ? "₹200க்குள்" : "Under ₹200"}</option>
+                <option value="200to500">{locale === "ta" ? "₹200 – ₹500" : "₹200 – ₹500"}</option>
+                <option value="over500">{locale === "ta" ? "₹500க்கு மேல்" : "Above ₹500"}</option>
+              </select>
+
+              <div className="inline-flex items-center rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-zinc-900 p-0.5 min-h-[44px]">
+                {(
+                  [
+                    { key: "all", ta: "அனைத்து மொழி", en: "All" },
+                    { key: "ta", ta: "தமிழ்", en: "Tamil" },
+                    { key: "en", ta: "English", en: "English" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={langFilter === opt.key}
+                    onClick={() => setLangFilter(opt.key)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[38px] cursor-pointer font-tamil",
+                      langFilter === opt.key
+                        ? "bg-[#0A6847] text-white shadow-2xs"
+                        : "text-[#555555] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white"
+                    )}
+                  >
+                    {locale === "ta" ? opt.ta : opt.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Books Grid / List */}
@@ -411,6 +498,9 @@ export function BooksCatalogClient({
               setSearch("");
               setSelectedCategory("all");
               setBestSellersOnly(false);
+              setInStockOnly(false);
+              setPriceRange("all");
+              setLangFilter("all");
               setSortBy("relevance");
             }}
             locale={locale}

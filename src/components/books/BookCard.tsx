@@ -35,6 +35,8 @@ export interface BookCardData {
   featured?: boolean;
   year?: string | number;
   pages?: number;
+  createdAt?: string | null;
+  language?: string | null;
 }
 
 interface BookCardProps {

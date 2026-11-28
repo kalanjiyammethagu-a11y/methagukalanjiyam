@@ -4,13 +4,15 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Search, X, CornerDownLeft, ArrowRight } from "lucide-react";
+import { Search, X, CornerDownLeft, ArrowRight, MessageCircle } from "lucide-react";
 import { allBooks, type BookItem } from "@/data/books";
 import { formatINR } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { matchesSearchQuery } from "@/lib/search";
 import { resolveBookFrontCover } from "@/lib/book-images";
 import { resolveBilingualPair } from "@/lib/i18n";
+import { FEATURE_FLAGS } from "@/lib/features";
+import { getGeneralWhatsAppUrl } from "@/lib/whatsapp";
 
 interface SearchBarProps {
   isOpen: boolean;
@@ -261,10 +263,73 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                 ))}
               </div>
             ) : (
-              <div className={`py-6 text-center text-xs text-[#555555] dark:text-zinc-400 ${isTa ? "font-tamil" : "font-sans"}`}>
-                {isTa
-                  ? `“${query}” என்ற பெயரில் எந்த நூலும் பொருந்தவில்லை. முழுப் பட்டியலை காண Enter அழுத்தவும்.`
-                  : `No books match “${query}”. Press Enter to browse full catalog.`}
+              <div className={`py-4 space-y-4 ${isTa ? "font-tamil" : "font-sans"}`}>
+                <div className="text-center space-y-2.5 px-2">
+                  <p className="text-xs font-medium text-[#555555] dark:text-zinc-300">
+                    {isTa
+                      ? `“${query}” என்ற பெயரில் எந்த நூலும் பொருந்தவில்லை.`
+                      : `No books match “${query}”.`}
+                  </p>
+                  {FEATURE_FLAGS.searchNoResultsFallback && (
+                    <a
+                      href={getGeneralWhatsAppUrl(
+                        `வணக்கம் மேதகு களஞ்சியம், நான் "${query.trim()}" என்ற நூலைத் தேடுகிறேன். இந்த நூல் இருப்பில் உள்ளதா?`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#0A6847] hover:bg-[#085237] text-white text-xs font-bold shadow-xs transition-colors"
+                    >
+                      <MessageCircle className="h-4 w-4 shrink-0" />
+                      <span>
+                        {isTa
+                          ? "WhatsApp-ல் இந்த நூலைப் பற்றி கேட்க"
+                          : "Ask about this book on WhatsApp"}
+                      </span>
+                    </a>
+                  )}
+                </div>
+
+                {FEATURE_FLAGS.searchNoResultsFallback && searchableBooks.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#555555] dark:text-zinc-400">
+                      {isTa ? "பிரபலமான நூல்கள்" : "Popular Archive Titles"}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {searchableBooks
+                        .filter((b) => (b.stock ?? 0) > 0)
+                        .slice(0, 4)
+                        .map((b) => {
+                          const cover = resolveBookFrontCover(b);
+                          return (
+                            <Link
+                              key={b.id}
+                              href={`/books/${b.slug}`}
+                              onClick={onClose}
+                              className="flex items-center gap-2.5 p-2 rounded-xl border border-black/8 dark:border-white/10 hover:bg-[#0A6847]/8 dark:hover:bg-emerald-500/15 transition-colors min-h-[44px]"
+                            >
+                              <div className="relative h-10 w-8 rounded overflow-hidden shrink-0 border border-black/10">
+                                <Image
+                                  src={cover.url}
+                                  alt={isTa ? b.title : b.titleEn}
+                                  fill
+                                  sizes="32px"
+                                  className="object-cover"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold text-[#111111] dark:text-zinc-100 truncate">
+                                  {isTa ? b.title : b.titleEn}
+                                </p>
+                                <p className="text-[11px] font-semibold text-[#0A6847] dark:text-emerald-400 font-mono">
+                                  {formatINR(b.discountPrice ?? b.price)}
+                                </p>
+                              </div>
+                            </Link>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
