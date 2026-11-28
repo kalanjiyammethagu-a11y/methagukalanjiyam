@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyPaymentSignature } from "@/lib/razorpay";
 import { verifyPaymentSchema } from "@/lib/validators/order";
 import type { VerifyPaymentApiResponse } from "@/types/razorpay";
+import { FEATURE_FLAGS } from "@/lib/features";
+import { sendOrderConfirmationEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -219,6 +221,57 @@ export async function POST(req: NextRequest) {
         });
       } catch (erpQueueErr) {
         console.warn("ERP auto-sync enqueue notice:", erpQueueErr);
+      }
+
+      // Dispatch bilingual confirmation email (non-blocking)
+      if (FEATURE_FLAGS.orderConfirmationEmail) {
+        try {
+          let recipientEmail: string | null = order.guest_email || null;
+          let trackingToken: string | null = null;
+
+          const { data: metaRow, error: metaErr } = await (adminSupabase.from("orders") as any)
+            .select("user_id, tracking_token")
+            .eq("id", order.id)
+            .maybeSingle();
+
+          let resolvedUserId: string | null = null;
+          if (!metaErr && metaRow) {
+            trackingToken = metaRow.tracking_token || null;
+            resolvedUserId = metaRow.user_id || null;
+          } else {
+            const { data: uidRow } = await (adminSupabase.from("orders") as any)
+              .select("user_id")
+              .eq("id", order.id)
+              .maybeSingle();
+            resolvedUserId = uidRow?.user_id || null;
+          }
+
+          if (!recipientEmail && resolvedUserId) {
+            const { data: authUserData } = await adminSupabase.auth.admin.getUserById(
+              resolvedUserId
+            );
+            recipientEmail = authUserData?.user?.email || null;
+          }
+
+          if (recipientEmail) {
+            const siteBase = (
+              process.env.NEXT_PUBLIC_SITE_URL || "https://methagukalanjiyam.in"
+            ).replace(/\/$/, "");
+            const trackingUrl = `${siteBase}/orders/${encodeURIComponent(order.order_number)}${
+              trackingToken ? `?token=${encodeURIComponent(trackingToken)}` : ""
+            }`;
+            await sendOrderConfirmationEmail({
+              to: recipientEmail,
+              customerName: order.shipping_address?.full_name || null,
+              orderNumber: order.order_number,
+              totalAmount: Number(order.total_amount || 0),
+              items: Array.isArray(order.order_items) ? order.order_items : [],
+              trackingUrl,
+            });
+          }
+        } catch (emailErr) {
+          console.warn("Order confirmation email dispatch notice:", emailErr);
+        }
       }
     }
 
