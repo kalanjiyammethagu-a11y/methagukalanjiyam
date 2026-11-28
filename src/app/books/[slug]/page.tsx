@@ -8,6 +8,7 @@ import { GlassPanel } from "@/components/ui/GlassPanel";
 import { BookCard } from "@/components/books/BookCard";
 import { BookCoverGallery } from "@/components/books/BookCoverGallery";
 import { BookDetailClient } from "@/components/books/BookDetailClient";
+import { RecentlyViewedBooks } from "@/components/books/RecentlyViewedBooks";
 import { allBooks, getBookBySlug, getRelatedBooks, type BookItem } from "@/data/books";
 import { safeJsonLdStringify } from "@/lib/sanitize";
 import { createClient } from "@/lib/supabase/server";
@@ -226,6 +227,9 @@ export default async function BookDetailPage({ params }: BookPageProps) {
             <BookDetailClient book={book} />
           </div>
         </div>
+
+        {/* Recently Viewed Books */}
+        <RecentlyViewedBooks currentSlug={book.slug} />
 
         {/* Related Books */}
         {relatedBooks.length > 0 && (
