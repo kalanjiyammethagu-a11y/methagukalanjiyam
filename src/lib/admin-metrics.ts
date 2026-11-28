@@ -1,4 +1,4 @@
-import { STORE_TUNABLES } from "@/lib/features";
+import { STORE_TUNABLES, escapeCsvCell } from "@/lib/features";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -78,4 +78,101 @@ export function computeTodayAdminMetrics(
     pendingToShipCount,
     lowStockCount,
   };
+}
+
+export type AdminOrderDateRange = "all" | "today" | "7d" | "30d";
+export type AdminOrderQueueFilter = "all" | "today" | "to-ship";
+
+export function filterAdminOrdersByDateAndQueue<
+  T extends { createdAt: string; status: string }
+>(
+  orders: readonly T[],
+  options: {
+    dateRange?: AdminOrderDateRange;
+    queueFilter?: AdminOrderQueueFilter;
+    now?: Date;
+  } = {}
+): T[] {
+  const { dateRange = "all", queueFilter = "all", now = new Date() } = options;
+  const istStartMs = getIstStartOfDayUtcMs(now);
+  const effectiveRange: AdminOrderDateRange =
+    queueFilter === "today" ? "today" : dateRange;
+
+  return orders.filter((order) => {
+    const status = String(order.status || "").toLowerCase();
+    if (queueFilter === "to-ship" && status !== "pending" && status !== "confirmed") {
+      return false;
+    }
+
+    if (effectiveRange === "all") return true;
+
+    const createdMs = new Date(order.createdAt).getTime();
+    if (!Number.isFinite(createdMs)) return false;
+
+    if (effectiveRange === "today") {
+      return createdMs >= istStartMs && createdMs < istStartMs + 24 * 60 * 60 * 1000;
+    }
+    const days = effectiveRange === "7d" ? 7 : 30;
+    return now.getTime() - createdMs <= days * 24 * 60 * 60 * 1000;
+  });
+}
+
+export interface CsvExportableAdminOrder {
+  orderNumber: string;
+  createdAt: string;
+  customerName: string;
+  customerPhone: string;
+  customerCity: string;
+  customerState: string;
+  status: string;
+  shipmentStatus: string;
+  trackingId?: string | null;
+  trackingNumber?: string | null;
+  total: number;
+  items: ReadonlyArray<{ title: string; titleEn?: string; quantity: number }>;
+}
+
+/**
+ * Serializes filtered admin orders into CSV with Excel formula-injection neutralization.
+ */
+export function serializeAdminOrdersCsv(orders: readonly CsvExportableAdminOrder[]): string {
+  const header = [
+    "Order Number",
+    "Date",
+    "Customer Name",
+    "Phone",
+    "City",
+    "State",
+    "Order Status",
+    "Shipment Status",
+    "Tracking ID",
+    "Total INR",
+    "Items",
+  ]
+    .map((col) => escapeCsvCell(col))
+    .join(",");
+
+  const rows = orders.map((o) => {
+    const tid = o.trackingId || o.trackingNumber || "";
+    const itemsText = o.items
+      .map((it) => `${it.titleEn || it.title} (x${it.quantity})`)
+      .join(" | ");
+    return [
+      o.orderNumber,
+      o.createdAt,
+      o.customerName,
+      o.customerPhone,
+      o.customerCity,
+      o.customerState,
+      o.status,
+      o.shipmentStatus,
+      tid,
+      o.total,
+      itemsText,
+    ]
+      .map((val) => escapeCsvCell(val))
+      .join(",");
+  });
+
+  return [header, ...rows].join("\r\n");
 }

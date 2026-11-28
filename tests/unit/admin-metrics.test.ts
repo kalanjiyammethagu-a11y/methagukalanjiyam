@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   computeTodayAdminMetrics,
+  filterAdminOrdersByDateAndQueue,
   getIstStartOfDayUtcMs,
+  serializeAdminOrdersCsv,
 } from "../../src/lib/admin-metrics.ts";
+import { adminOrderBulkUpdateSchema } from "../../src/lib/validators/admin.ts";
 
 test("computeTodayAdminMetrics uses IST midnight boundary and excludes cancelled orders", () => {
   // 2026-11-28 00:15 IST = 2026-11-27 18:45 UTC
@@ -30,4 +33,77 @@ test("computeTodayAdminMetrics uses IST midnight boundary and excludes cancelled
   assert.equal(metrics.todayRevenue, 800);
   assert.equal(metrics.pendingToShipCount, 2);
   assert.equal(metrics.lowStockCount, 2);
+});
+
+test("filterAdminOrdersByDateAndQueue and serializeAdminOrdersCsv handle date ranges and formula injection", () => {
+  const refNow = new Date("2026-11-28T10:00:00.000Z");
+  const sample = [
+    {
+      orderNumber: "MK-1001",
+      createdAt: "2026-11-28T06:00:00.000Z",
+      customerName: "=SUM(A1:A2)",
+      customerPhone: "+919876543210",
+      customerCity: "Chennai",
+      customerState: "Tamil Nadu",
+      status: "pending",
+      shipmentStatus: "Pending",
+      trackingId: null,
+      total: 450,
+      items: [{ title: "நெஞ்சுரம்", titleEn: "Nenjuram", quantity: 1 }],
+    },
+    {
+      orderNumber: "MK-1002",
+      createdAt: "2026-11-24T06:00:00.000Z",
+      customerName: "@attacker",
+      customerPhone: "9876543211",
+      customerCity: "Madurai",
+      customerState: "Tamil Nadu",
+      status: "shipped",
+      shipmentStatus: "Shipped",
+      trackingId: "ST12345",
+      total: 320,
+      items: [{ title: "நூல்", titleEn: "Book", quantity: 2 }],
+    },
+  ];
+
+  const todayOnly = filterAdminOrdersByDateAndQueue(sample, {
+    queueFilter: "today",
+    now: refNow,
+  });
+  assert.deepEqual(
+    todayOnly.map((o) => o.orderNumber),
+    ["MK-1001"]
+  );
+
+  const toShipOnly = filterAdminOrdersByDateAndQueue(sample, {
+    queueFilter: "to-ship",
+    now: refNow,
+  });
+  assert.deepEqual(
+    toShipOnly.map((o) => o.orderNumber),
+    ["MK-1001"]
+  );
+
+  const sevenDays = filterAdminOrdersByDateAndQueue(sample, {
+    dateRange: "7d",
+    now: refNow,
+  });
+  assert.equal(sevenDays.length, 2);
+
+  const csv = serializeAdminOrdersCsv(sample);
+  assert.ok(csv.includes(`"'=SUM(A1:A2)"`), "Formula starting with = must be single-quote escaped");
+  assert.ok(csv.includes(`"'+919876543210"`), "Formula starting with + must be escaped");
+  assert.ok(csv.includes(`"'@attacker"`), "Formula starting with @ must be escaped");
+
+  const validBulk = adminOrderBulkUpdateSchema.safeParse({
+    orderIds: ["11111111-1111-1111-1111-111111111111"],
+    status: "shipped",
+  });
+  assert.equal(validBulk.success, true);
+
+  const invalidBulk = adminOrderBulkUpdateSchema.safeParse({
+    orderIds: ["not-a-uuid"],
+    status: "shipped",
+  });
+  assert.equal(invalidBulk.success, false);
 });

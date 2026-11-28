@@ -428,6 +428,11 @@ export const adminOrderTrackingUpdateSchema = z
     }
   });
 
+export const adminOrderBulkUpdateSchema = z.object({
+  orderIds: z.array(z.string().uuid("Invalid order ID")).min(1).max(100),
+  status: z.enum(["pending", "confirmed", "shipped", "dispatched", "delivered", "cancelled"]),
+});
+
 // ============================================================================
 // RECENT ANNOUNCEMENTS VALIDATOR
 // ============================================================================

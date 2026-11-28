@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ShoppingBag,
   Search,
@@ -23,10 +24,17 @@ import {
   History,
   Package,
   Printer,
+  Download,
 } from "lucide-react";
 import type { AdminOrder, OrderStatus } from "@/types/admin";
 import { formatINR } from "@/lib/utils";
 import { FEATURE_FLAGS } from "@/lib/features";
+import {
+  filterAdminOrdersByDateAndQueue,
+  serializeAdminOrdersCsv,
+  type AdminOrderDateRange,
+  type AdminOrderQueueFilter,
+} from "@/lib/admin-metrics";
 import {
   COURIER_OPTIONS,
   SHIPMENT_STATUSES,
@@ -109,11 +117,22 @@ function toDateInputValue(iso?: string | null): string {
   return match?.[1] ?? "";
 }
 
-export default function AdminOrdersPage() {
+function AdminOrdersContent() {
+  const searchParams = useSearchParams();
+  const initialQueueParam = searchParams.get("filter");
+  const initialQueueFilter: AdminOrderQueueFilter =
+    initialQueueParam === "today" || initialQueueParam === "to-ship"
+      ? initialQueueParam
+      : "all";
+
   const [orders, setOrders] = React.useState<AdminOrder[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [activeTab, setActiveTab] = React.useState<string>("all");
   const [shipmentFilter, setShipmentFilter] = React.useState<string>("all");
+  const [dateRange, setDateRange] = React.useState<AdminOrderDateRange>("all");
+  const [queueFilter, setQueueFilter] = React.useState<AdminOrderQueueFilter>(initialQueueFilter);
+  const [selectedOrderIds, setSelectedOrderIds] = React.useState<string[]>([]);
+  const [bulkUpdating, setBulkUpdating] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [copiedOrderId, setCopiedOrderId] = React.useState<string | null>(null);
@@ -304,27 +323,95 @@ export default function AdminOrdersPage() {
     return findDuplicateTrackingOrders(trackingInput, selectedOrder.id, orders);
   }, [selectedOrder, trackingInput, orders]);
 
-  const filteredOrders = orders.filter((o) => {
-    const q = searchQuery.trim().toLowerCase();
-    const tid = (o.trackingId || o.trackingNumber || "").toLowerCase();
-    const matchesSearch =
-      !q ||
-      o.orderNumber.toLowerCase().includes(q) ||
-      o.customerName.toLowerCase().includes(q) ||
-      o.customerPhone.toLowerCase().includes(q) ||
-      o.customerCity.toLowerCase().includes(q) ||
-      tid.includes(q) ||
-      o.shipmentStatus.toLowerCase().includes(q);
+  const filteredOrders = React.useMemo(() => {
+    const queueFiltered = FEATURE_FLAGS.adminOrdersBulkAndCsv
+      ? filterAdminOrdersByDateAndQueue(orders, { dateRange, queueFilter })
+      : orders;
 
-    const matchesTab = activeTab === "all" || o.status === activeTab;
-    const matchesShipment =
-      shipmentFilter === "all" ||
-      (shipmentFilter === "unassigned"
-        ? !(o.trackingId || o.trackingNumber)
-        : o.shipmentStatus === shipmentFilter);
+    return queueFiltered.filter((o) => {
+      const q = searchQuery.trim().toLowerCase();
+      const tid = (o.trackingId || o.trackingNumber || "").toLowerCase();
+      const matchesSearch =
+        !q ||
+        o.orderNumber.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.toLowerCase().includes(q) ||
+        o.customerCity.toLowerCase().includes(q) ||
+        tid.includes(q) ||
+        o.shipmentStatus.toLowerCase().includes(q);
 
-    return matchesSearch && matchesTab && matchesShipment;
-  });
+      const matchesTab = activeTab === "all" || o.status === activeTab;
+      const matchesShipment =
+        shipmentFilter === "all" ||
+        (shipmentFilter === "unassigned"
+          ? !(o.trackingId || o.trackingNumber)
+          : o.shipmentStatus === shipmentFilter);
+
+      return matchesSearch && matchesTab && matchesShipment;
+    });
+  }, [orders, dateRange, queueFilter, searchQuery, activeTab, shipmentFilter]);
+
+  const toggleSelectOrder = (orderId: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredOrders.map((o) => o.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+    if (allSelected) {
+      setSelectedOrderIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleBulkStatusUpdate = async (newStatus: OrderStatus) => {
+    if (selectedOrderIds.length === 0 || bulkUpdating) return;
+    setBulkUpdating(true);
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: selectedOrderIds, status: newStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Bulk update failed");
+        return;
+      }
+      if (Array.isArray(data.orders)) {
+        const mappedById = new Map<string, AdminOrder>(
+          data.orders.map((raw: any) => {
+            const m = mapSupabaseOrder(raw);
+            return [m.id, m];
+          })
+        );
+        setOrders((prev) => prev.map((o) => mappedById.get(o.id) || o));
+      }
+      showToast(data.message || `Updated ${selectedOrderIds.length} orders to ${newStatus}`);
+      setSelectedOrderIds([]);
+    } catch {
+      showToast("Network error performing bulk update");
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = serializeAdminOrdersCsv(filteredOrders);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `methagu-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filteredOrders.length} orders to CSV`);
+  };
 
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
@@ -469,7 +556,87 @@ export default function AdminOrdersPage() {
               ))}
             </select>
           </div>
+          {FEATURE_FLAGS.adminOrdersBulkAndCsv && (
+            <>
+              <div className="sm:w-40">
+                <select
+                  aria-label="Filter by date range"
+                  value={dateRange}
+                  onChange={(e) => setDateRange(e.target.value as AdminOrderDateRange)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[40px]"
+                >
+                  <option value="all">All Dates</option>
+                  <option value="today">Today (IST)</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={filteredOrders.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 bg-white hover:bg-[#0A6847] hover:text-white hover:border-[#0A6847] disabled:opacity-50 text-gray-800 text-xs font-bold transition-colors min-h-[40px] shrink-0 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span>Export CSV ({filteredOrders.length})</span>
+              </button>
+            </>
+          )}
         </div>
+
+        {/* Quick Queue Filter & Bulk Action Bar */}
+        {FEATURE_FLAGS.adminOrdersBulkAndCsv && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All Queues" },
+                  { id: "today", label: "Today's Orders" },
+                  { id: "to-ship", label: "Pending to Ship" },
+                ] as const
+              ).map((qOpt) => (
+                <button
+                  key={qOpt.id}
+                  type="button"
+                  onClick={() => setQueueFilter(qOpt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer min-h-[34px] ${
+                    queueFilter === qOpt.id
+                      ? "bg-emerald-100 text-[#0A6847] border border-emerald-300"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {qOpt.label}
+                </button>
+              ))}
+            </div>
+
+            {selectedOrderIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                <span className="text-xs font-bold text-[#0A6847]">
+                  {selectedOrderIds.length} selected
+                </span>
+                {(["confirmed", "shipped", "delivered"] as OrderStatus[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={bulkUpdating}
+                    onClick={() => handleBulkStatusUpdate(st)}
+                    className="px-2.5 py-1 rounded-lg bg-[#0A6847] hover:bg-[#085237] disabled:opacity-50 text-white text-[11px] font-bold capitalize cursor-pointer"
+                  >
+                    Mark {st}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderIds([])}
+                  className="text-[11px] font-semibold text-gray-500 hover:text-gray-800 px-1.5 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Orders List / Table */}
@@ -478,6 +645,20 @@ export default function AdminOrdersPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                {FEATURE_FLAGS.adminOrdersBulkAndCsv && (
+                  <th className="py-3.5 pl-4 pr-2 w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible orders"
+                      checked={
+                        filteredOrders.length > 0 &&
+                        filteredOrders.every((o) => selectedOrderIds.includes(o.id))
+                      }
+                      onChange={toggleSelectAllVisible}
+                      className="h-4 w-4 rounded border-gray-300 text-[#0A6847] focus:ring-[#0A6847] cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-3.5 px-4">Order & Date</th>
                 <th className="py-3.5 px-4">Customer</th>
                 <th className="py-3.5 px-4">Books Ordered</th>
@@ -491,14 +672,14 @@ export default function AdminOrdersPage() {
             <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center text-gray-400">
+                  <td colSpan={9} className="py-16 text-center text-gray-400">
                     <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-[#0A6847]" />
                     Loading orders...
                   </td>
                 </tr>
               ) : filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center text-gray-400">
+                  <td colSpan={9} className="py-16 text-center text-gray-400">
                     <ShoppingBag className="h-10 w-10 text-gray-200 mx-auto mb-2" />
                     <p className="text-sm font-semibold">No orders found</p>
                   </td>
@@ -507,13 +688,30 @@ export default function AdminOrdersPage() {
                 filteredOrders.map((order) => {
                   const tid = order.trackingId || order.trackingNumber;
                   const dupMatches = findDuplicateTrackingOrders(tid, order.id, orders);
+                  const isChecked = selectedOrderIds.includes(order.id);
 
                   return (
                     <tr
                       key={order.id}
-                      className="hover:bg-gray-50 transition-colors cursor-pointer"
+                      className={`hover:bg-gray-50 transition-colors cursor-pointer ${
+                        isChecked ? "bg-emerald-50/40" : ""
+                      }`}
                       onClick={() => openOrderModal(order)}
                     >
+                      {FEATURE_FLAGS.adminOrdersBulkAndCsv && (
+                        <td
+                          className="py-3.5 pl-4 pr-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Select order ${order.orderNumber}`}
+                            checked={isChecked}
+                            onChange={() => toggleSelectOrder(order.id)}
+                            className="h-4 w-4 rounded border-gray-300 text-[#0A6847] focus:ring-[#0A6847] cursor-pointer"
+                          />
+                        </td>
+                      )}
                       {/* Order Number & Date */}
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-gray-900 font-mono">
@@ -633,6 +831,19 @@ export default function AdminOrdersPage() {
                           >
                             <MessageCircle className="h-4 w-4" />
                           </a>
+                          {FEATURE_FLAGS.adminOrdersBulkAndCsv &&
+                            (order.status === "pending" || order.status === "confirmed") && (
+                              <button
+                                type="button"
+                                disabled={updating}
+                                onClick={() => handleStatusChange(order.id, "shipped")}
+                                className="px-2.5 py-2 sm:py-1 min-h-[44px] sm:min-h-[32px] rounded-lg bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-800 text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                title="One-tap mark shipped"
+                              >
+                                <Truck className="h-3.5 w-3.5 shrink-0" />
+                                <span>Mark Shipped</span>
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => openOrderModal(order)}
@@ -1027,5 +1238,19 @@ export default function AdminOrdersPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="py-16 flex items-center justify-center text-gray-400">
+          <Loader2 className="h-6 w-6 animate-spin text-[#0A6847]" />
+        </div>
+      }
+    >
+      <AdminOrdersContent />
+    </React.Suspense>
   );
 }
