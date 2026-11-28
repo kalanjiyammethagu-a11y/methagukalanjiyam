@@ -2,25 +2,33 @@
 
 import * as React from "react";
 import { getSupabaseStorageUrl } from "@/lib/book-images";
+import {
+  CART_STORAGE_KEY,
+  SAVED_FOR_LATER_KEY,
+  moveSavedItemToCartList,
+  removeSavedItemList,
+  saveItemForLaterList,
+  type CartItem,
+} from "@/lib/cart-utils";
 
-export interface CartItem {
-  id: string;
-  title: string;
-  titleEn: string;
-  author: string;
-  authorEn: string;
-  price: number;
-  image: string;
-  slug: string;
-  quantity: number;
-  maxStock: number;
-}
+export {
+  CART_STORAGE_KEY,
+  SAVED_FOR_LATER_KEY,
+  moveSavedItemToCartList,
+  removeSavedItemList,
+  saveItemForLaterList,
+  type CartItem,
+};
 
 interface CartContextType {
   items: CartItem[];
+  savedForLater: CartItem[];
   addToCart: (item: CartItem) => void;
   updateQuantity: (id: string, newQty: number) => void;
   removeItem: (id: string) => void;
+  saveForLater: (id: string) => void;
+  moveSavedToCart: (id: string) => void;
+  removeSavedItem: (id: string) => void;
   clearCart: () => void;
   subtotal: number;
   totalItems: number;
@@ -29,9 +37,13 @@ interface CartContextType {
 
 const CartContext = React.createContext<CartContextType>({
   items: [],
+  savedForLater: [],
   addToCart: () => {},
   updateQuantity: () => {},
   removeItem: () => {},
+  saveForLater: () => {},
+  moveSavedToCart: () => {},
+  removeSavedItem: () => {},
   clearCart: () => {},
   subtotal: 0,
   totalItems: 0,
@@ -56,6 +68,7 @@ function fetchCatalogOnce(): Promise<any[] | null> {
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<CartItem[]>([]);
+  const [savedForLater, setSavedForLater] = React.useState<CartItem[]>([]);
   const [isLoaded, setIsLoaded] = React.useState(false);
 
   // Load from localStorage on client mount & reconcile prices/stock with live catalog
@@ -114,7 +127,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           return undefined;
         }
       }
-      const savedCart = localStorage.getItem("mk_cart_items");
+      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
       if (savedCart) {
         const parsed = JSON.parse(savedCart);
         if (Array.isArray(parsed)) {
@@ -125,6 +138,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         setItems([]);
+      }
+      const savedLaterRaw = localStorage.getItem(SAVED_FOR_LATER_KEY);
+      if (savedLaterRaw) {
+        const parsedSaved = JSON.parse(savedLaterRaw);
+        setSavedForLater(Array.isArray(parsedSaved) ? parsedSaved : []);
+      } else {
+        setSavedForLater([]);
       }
     } catch (e) {
       console.error("Failed to load cart from localStorage:", e);
@@ -270,10 +290,48 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const saveForLater = React.useCallback(
+    (id: string) => {
+      const result = saveItemForLaterList(items, savedForLater, id);
+      if (result.cart === items) return;
+      setItems(result.cart);
+      setSavedForLater(result.saved);
+      try {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(result.cart));
+        localStorage.setItem(SAVED_FOR_LATER_KEY, JSON.stringify(result.saved));
+      } catch {}
+    },
+    [items, savedForLater]
+  );
+
+  const moveSavedToCart = React.useCallback(
+    (id: string) => {
+      const result = moveSavedItemToCartList(items, savedForLater, id);
+      if (result.saved === savedForLater) return;
+      setItems(result.cart);
+      setSavedForLater(result.saved);
+      try {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(result.cart));
+        localStorage.setItem(SAVED_FOR_LATER_KEY, JSON.stringify(result.saved));
+      } catch {}
+    },
+    [items, savedForLater]
+  );
+
+  const removeSavedItem = React.useCallback((id: string) => {
+    setSavedForLater((prevSaved) => {
+      const nextSaved = removeSavedItemList(prevSaved, id);
+      try {
+        localStorage.setItem(SAVED_FOR_LATER_KEY, JSON.stringify(nextSaved));
+      } catch {}
+      return nextSaved;
+    });
+  }, []);
+
   const clearCart = React.useCallback(() => {
     setItems([]);
     try {
-      localStorage.removeItem("mk_cart_items");
+      localStorage.removeItem(CART_STORAGE_KEY);
     } catch {}
   }, []);
 
@@ -291,9 +349,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     <CartContext.Provider
       value={{
         items,
+        savedForLater,
         addToCart,
         updateQuantity,
         removeItem,
+        saveForLater,
+        moveSavedToCart,
+        removeSavedItem,
         clearCart,
         subtotal,
         totalItems,

@@ -16,6 +16,8 @@ import {
   Globe,
   MessageCircle,
   ShieldCheck,
+  Bookmark,
+  RotateCcw,
 } from "lucide-react";
 import { ArchivalWaxSealIcon, PostalSealIcon } from "@/components/ui/Icons";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
@@ -28,6 +30,13 @@ import { RazorpayCheckout } from "@/components/checkout/RazorpayCheckout";
 import { useLanguage, type ShippingRegion, type UserDeliveryAddress } from "@/context/LanguageContext";
 import { useCart } from "@/context/CartContext";
 import { formatINR, cn } from "@/lib/utils";
+import {
+  FEATURE_FLAGS,
+  estimateDeliveryByPincode,
+  isValidIndianPhone,
+  isValidIndianPincode,
+  normalizeIndianPhoneDigits,
+} from "@/lib/features";
 import { allBooks, type BookItem } from "@/data/books";
 import { resolveBookFrontCover } from "@/lib/book-images";
 import { resolveBilingualPair } from "@/lib/i18n";
@@ -99,11 +108,24 @@ export default function CartPage() {
     setShippingRegion,
     deliveryAddress,
     setDeliveryAddress,
+    clearSensitiveStorage,
     getFormattedAddress,
     showToast,
   } = useLanguage();
 
-  const { items, updateQuantity, removeItem, addToCart, clearCart, subtotal, totalItems } = useCart();
+  const {
+    items,
+    savedForLater,
+    updateQuantity,
+    removeItem,
+    saveForLater,
+    moveSavedToCart,
+    removeSavedItem,
+    addToCart,
+    clearCart,
+    subtotal,
+    totalItems,
+  } = useCart();
   const [addressForm, setAddressForm] = React.useState<UserDeliveryAddress>(deliveryAddress);
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -255,8 +277,11 @@ export default function CartPage() {
         return null;
       case "phone":
         if (!value.trim()) return isTa ? "கைபேசி எண்ணை உள்ளிடுக" : "Please enter mobile number";
-        const cleanPhone = value.replace(/\D/g, "");
-        if (cleanPhone.length < 10) return isTa ? "சரியான 10 இலக்க கைபேசி எண்ணை உள்ளிடுக" : "Enter a valid 10-digit phone number";
+        if (!isValidIndianPhone(value)) {
+          return isTa
+            ? "சரியான 10 இலக்க கைபேசி எண்ணை உள்ளிடுக (எ.கா. 9876543210)"
+            : "Enter a valid 10-digit Indian mobile number";
+        }
         return null;
       case "doorStreet":
         if (!value.trim()) return isTa ? "கதவு எண் மற்றும் தெரு முகவரி தேவை" : "Street address is required";
@@ -269,8 +294,11 @@ export default function CartPage() {
         return null;
       case "pincode":
         if (!value.trim()) return isTa ? "அஞ்சல் குறியீட்டு எண் தேவை" : "Pincode is required";
-        const cleanPin = value.replace(/\D/g, "");
-        if (cleanPin.length !== 6) return isTa ? "சரியான 6 இலக்க பின்கோடு உள்ளிடுக" : "Enter a valid 6-digit postal code";
+        if (!isValidIndianPincode(value)) {
+          return isTa
+            ? "சரியான 6 இலக்க இந்திய பின்கோடு உள்ளிடுக"
+            : "Enter a valid 6-digit Indian postal PIN code";
+        }
         return null;
       default:
         return null;
@@ -316,6 +344,104 @@ export default function CartPage() {
         return next;
       });
     }
+  };
+
+  const handleClearSavedAddress = () => {
+    clearSensitiveStorage();
+    setAddressForm({
+      fullName: "",
+      phone: "",
+      doorStreet: "",
+      cityArea: "",
+      districtState: "",
+      pincode: "",
+    });
+    setTouched({});
+    setErrors({});
+    showToast({
+      type: "info",
+      titleTa: "சேமித்த முகவரி அழிக்கப்பட்டது",
+      titleEn: "Saved Details Cleared",
+      messageTa: "சேமிக்கப்பட்ட அஞ்சல் முகவரி விவரங்கள் நீக்கப்பட்டுள்ளன.",
+      messageEn: "Saved delivery address details were cleared from this browser.",
+    });
+  };
+
+  const hasAnySavedAddressField = Boolean(
+    addressForm.fullName.trim() ||
+      addressForm.phone.trim() ||
+      addressForm.doorStreet.trim() ||
+      addressForm.cityArea.trim() ||
+      addressForm.districtState.trim() ||
+      addressForm.pincode.trim()
+  );
+
+  const pincodeEstimate = React.useMemo(
+    () =>
+      shippingRegion !== "diaspora" && addressForm.pincode.trim().length === 6
+        ? estimateDeliveryByPincode(addressForm.pincode, shippingConfig)
+        : null,
+    [addressForm.pincode, shippingRegion, shippingConfig]
+  );
+
+  const normalizedPhonePreview = React.useMemo(
+    () => normalizeIndianPhoneDigits(addressForm.phone),
+    [addressForm.phone]
+  );
+
+  const renderSavedForLaterSection = () => {
+    if (!FEATURE_FLAGS.cartSaveForLaterAndClear || savedForLater.length === 0) return null;
+    return (
+      <div className="space-y-3 pt-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm sm:text-base font-bold text-[#111111] dark:text-zinc-100 font-tamil flex items-center gap-2">
+            <Bookmark className="h-4 w-4 text-[#0A6847] dark:text-emerald-400 shrink-0" />
+            <span>
+              {isTa
+                ? `பின்னர் வாங்க சேமித்தவை (${savedForLater.length})`
+                : `Saved for Later (${savedForLater.length})`}
+            </span>
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {savedForLater.map((saved) => (
+            <GlassPanel
+              key={saved.id}
+              className="p-3.5 rounded-2xl flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <Link
+                  href={`/books/${saved.slug}`}
+                  className="text-xs sm:text-sm font-bold text-[#111111] dark:text-zinc-100 hover:text-[#0A6847] font-tamil line-clamp-1"
+                >
+                  {isTa ? saved.title : saved.titleEn}
+                </Link>
+                <p className="text-xs font-mono font-bold text-[#0A6847] dark:text-emerald-400">
+                  {formatINR(saved.price)}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => moveSavedToCart(saved.id)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[#0A6847] hover:bg-[#085237] text-white text-xs font-bold font-tamil cursor-pointer"
+                >
+                  {isTa ? "கூடையில் சேர்" : "Move to Cart"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeSavedItem(saved.id)}
+                  aria-label={isTa ? "சேமித்ததை நீக்கு" : "Remove saved item"}
+                  className="min-h-[44px] min-w-[44px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-zinc-500 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </GlassPanel>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   const handleRemoveWithUndo = (item: (typeof items)[0]) => {
@@ -593,6 +719,7 @@ export default function CartPage() {
                 ))}
               </div>
             </div>
+            {renderSavedForLaterSection()}
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 pb-16">
@@ -648,13 +775,38 @@ export default function CartPage() {
                             size="sm"
                           />
 
-                          {/* Price + Remove Button */}
-                          <div className="flex items-center gap-3">
+                          {/* Price + Save for Later + Remove Button */}
+                          <div className="flex items-center gap-2">
                             <Price
                               amount={item.price * item.quantity}
                               size="md"
                               className="sm:text-lg"
                             />
+                            {FEATURE_FLAGS.cartSaveForLaterAndClear && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  saveForLater(item.id);
+                                  showToast({
+                                    type: "info",
+                                    titleTa: "பின்னர் வாங்க சேமிக்கப்பட்டது",
+                                    titleEn: "Saved for Later",
+                                    messageTa: `"${item.title}" பின்னர் வாங்குவதற்காக சேமிக்கப்பட்டது.`,
+                                    messageEn: `"${item.titleEn}" moved to Saved for Later.`,
+                                  });
+                                }}
+                                aria-label={
+                                  isTa
+                                    ? `${item.title} பின்னர் சேமிக்க`
+                                    : `Save ${item.titleEn} for later`
+                                }
+                                title={isTa ? "பின்னர் சேமி" : "Save for later"}
+                                className="min-h-[44px] px-2.5 rounded-xl flex items-center gap-1 text-xs font-semibold text-[#0A6847] dark:text-emerald-400 hover:bg-[#0A6847]/10 active:scale-95 transition-all cursor-pointer touch-manipulation font-tamil"
+                              >
+                                <Bookmark className="h-3.5 w-3.5 shrink-0" />
+                                <span className="hidden sm:inline">{isTa ? "பின்னர்" : "Save"}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleRemoveWithUndo(item)}
@@ -738,6 +890,8 @@ export default function CartPage() {
                 </div>
               )}
 
+              {renderSavedForLaterSection()}
+
               {/* Mandatory Account Verification Notice (No Guest Ordering) */}
               {!isCheckingAuth && !userSession?.authenticated && (
                 <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-3">
@@ -809,12 +963,24 @@ export default function CartPage() {
                       </p>
                     </div>
                   </div>
-                  {isAddressFilled && (
-                    <span className="text-xs font-bold text-[#0A6847] dark:text-emerald-400 flex items-center gap-1 font-tamil">
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>{isTa ? "பூர்த்தி செய்யப்பட்டது" : "Completed"}</span>
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {FEATURE_FLAGS.cartSaveForLaterAndClear && hasAnySavedAddressField && (
+                      <button
+                        type="button"
+                        onClick={handleClearSavedAddress}
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-semibold text-[#555555] dark:text-zinc-300 hover:text-rose-600 hover:border-rose-300 flex items-center gap-1.5 transition-colors cursor-pointer font-tamil"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isTa ? "சேமித்ததை அழி" : "Clear saved details"}</span>
+                      </button>
+                    )}
+                    {isAddressFilled && (
+                      <span className="text-xs font-bold text-[#0A6847] dark:text-emerald-400 flex items-center gap-1 font-tamil">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>{isTa ? "பூர்த்தி செய்யப்பட்டது" : "Completed"}</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {savedAddresses.length > 0 && (
@@ -912,6 +1078,11 @@ export default function CartPage() {
                       <p className="text-xs text-rose-600 dark:text-rose-400 font-tamil flex items-center gap-1 mt-1">
                         <AlertCircle className="h-3 w-3 shrink-0" />
                         <span>{errors.phone}</span>
+                      </p>
+                    )}
+                    {!errors.phone && normalizedPhonePreview && (
+                      <p className="text-[11px] text-[#0A6847] dark:text-emerald-400 font-mono mt-1">
+                        +91 {normalizedPhonePreview}
                       </p>
                     )}
                   </div>
@@ -1034,6 +1205,12 @@ export default function CartPage() {
                       <p className="text-xs text-rose-600 dark:text-rose-400 font-tamil flex items-center gap-1 mt-1">
                         <AlertCircle className="h-3 w-3 shrink-0" />
                         <span>{errors.pincode}</span>
+                      </p>
+                    )}
+                    {!errors.pincode && pincodeEstimate?.valid && (
+                      <p className="text-[11px] text-[#0A6847] dark:text-emerald-400 font-tamil mt-1">
+                        {isTa ? pincodeEstimate.zoneLabelTa : pincodeEstimate.zoneLabelEn} •{" "}
+                        {isTa ? pincodeEstimate.etaTa : pincodeEstimate.etaEn}
                       </p>
                     )}
                   </div>
