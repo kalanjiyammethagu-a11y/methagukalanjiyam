@@ -16,8 +16,11 @@ import {
   Database,
   ArrowUpRight,
   Loader2,
+  Clock,
+  Truck,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { FEATURE_FLAGS } from "@/lib/features";
 
 interface DashboardResponse {
   stats: {
@@ -28,6 +31,9 @@ interface DashboardResponse {
     totalBooks: number;
     lowStockCount: number;
     totalArticles: number;
+    todayOrdersCount?: number;
+    todayRevenue?: number;
+    pendingToShipCount?: number;
   };
   revenueData: Array<{ month: string; revenue: number; orders: number }>;
   topSellingBooks: Array<{ id: string; title: string; image: string; salesCount: number; revenue: number }>;
@@ -151,6 +157,75 @@ export default function AdminDashboardPage() {
           >
             Retry
           </button>
+        </div>
+      )}
+
+      {/* Today's Shop Pulse Strip [F09] */}
+      {FEATURE_FLAGS.adminDashboardTodayStrip && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#0A6847]" />
+              <span>Today&apos;s Shop Pulse (IST)</span>
+            </h3>
+            <span className="text-[11px] text-gray-400">Tap any card to filter</span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              {
+                label: "Today's Orders",
+                value: loading ? "..." : String(stats?.todayOrdersCount ?? 0),
+                href: "/admin/orders?filter=today",
+                accent: "border-emerald-200 bg-emerald-50/70 text-emerald-900",
+                icon: ShoppingBag,
+              },
+              {
+                label: "Today's Revenue",
+                value: loading ? "..." : formatINR(stats?.todayRevenue ?? 0),
+                href: "/admin/orders?filter=today",
+                accent: "border-emerald-200 bg-emerald-50/70 text-[#0A6847]",
+                icon: TrendingUp,
+              },
+              {
+                label: "Pending to Ship",
+                value: loading ? "..." : String(stats?.pendingToShipCount ?? stats?.pendingOrders ?? 0),
+                href: "/admin/orders?filter=to-ship",
+                accent: "border-amber-200 bg-amber-50/80 text-amber-900",
+                icon: Truck,
+              },
+              {
+                label: "Low Stock Books",
+                value: loading ? "..." : String(lowStockBooks.length),
+                href: "/admin/books?filter=low-stock",
+                accent:
+                  lowStockBooks.length > 0
+                    ? "border-rose-200 bg-rose-50/80 text-rose-900"
+                    : "border-gray-200 bg-white text-gray-900",
+                icon: AlertTriangle,
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className={`rounded-2xl p-4 border transition-all hover:shadow-md flex items-center justify-between gap-3 min-h-[72px] ${item.accent}`}
+                >
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wide opacity-75 block">
+                      {item.label}
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black font-mono mt-0.5 block">
+                      {item.value}
+                    </span>
+                  </div>
+                  <div className="h-9 w-9 rounded-xl bg-white/80 flex items-center justify-center shrink-0 shadow-2xs">
+                    <Icon className="h-4.5 w-4.5" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       )}
 
