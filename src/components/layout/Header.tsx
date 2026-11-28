@@ -127,7 +127,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
               </div>
               <div className="flex flex-col text-left min-w-0">
                 <span
-                  className={`font-bold text-xs xs:text-sm sm:text-base xl:text-[17px] tracking-tight text-[var(--color-ink-primary)] leading-snug transition-colors group-hover:text-[var(--color-accent)] truncate sm:whitespace-nowrap ${isTa ? "font-tamil font-bold" : "font-sans font-extrabold"
+                  className={`font-bold text-xs xs:text-sm sm:text-base xl:text-[15px] 2xl:text-[17px] tracking-tight text-[var(--color-ink-primary)] leading-snug transition-colors group-hover:text-[var(--color-accent)] truncate sm:whitespace-nowrap ${isTa ? "font-tamil font-bold" : "font-sans font-extrabold"
                     }`}
                 >
                   {isTa ? "மேதகு களஞ்சியம்" : "Methagu Kalanjiyam"}
@@ -143,7 +143,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
 
             {/* Center: Editorial Navigation Links */}
             <nav
-              className="hidden xl:flex items-center gap-1 2xl:gap-1.5 shrink-0"
+              className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 min-w-0"
               aria-label={isTa ? "முதன்மை வழிசெலுத்தல்" : "Main Navigation"}
             >
               {navLinks.map((link) => {
@@ -156,7 +156,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                     key={link.href}
                     href={link.href}
                     aria-current={isActive ? "page" : undefined}
-                    className={`px-2.5 2xl:px-3 py-1.5 rounded-lg text-[13px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
+                    className={`px-2 2xl:px-3 py-1.5 rounded-lg text-[12.5px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
                       } ${isActive
                         ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] font-bold shadow-2xs"
                         : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
@@ -193,7 +193,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                   onClick={() => setLocale("ta")}
                   aria-pressed={isTa}
                   aria-label="தமிழுக்கு மாற்றுக"
-                  className={`min-h-[34px] h-[34px] px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center font-tamil cursor-pointer ${isTa
+                  className={`min-h-[34px] h-[34px] px-2 2xl:px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center whitespace-nowrap font-tamil cursor-pointer ${isTa
                     ? "bg-[var(--color-surface-card)] text-[var(--color-accent)] shadow-2xs ring-1 ring-black/5"
                     : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink-primary)]"
                     }`}

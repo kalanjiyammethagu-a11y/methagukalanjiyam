@@ -2,10 +2,29 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { Database } from "@/types/database";
 
-async function sha256HexEdge(value: string): Promise<string> {
-  const bytes = new TextEncoder().encode(value);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
+function getEdgeAuthSecret(): string | null {
+  if (process.env.NODE_ENV === "production") {
+    return process.env.AUTH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || null;
+  }
+  return (
+    process.env.AUTH_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.RAZORPAY_KEY_SECRET ||
+    null
+  );
+}
+
+async function hmacSha256HexEdge(value: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
+  return Array.from(new Uint8Array(sig))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
@@ -14,10 +33,7 @@ async function verifyEdgeToken(signedToken: string): Promise<string | null> {
   const parts = signedToken.split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
   const [payload, signature] = parts;
-  const secret =
-    process.env.AUTH_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.RAZORPAY_KEY_SECRET;
+  const secret = getEdgeAuthSecret();
   if (!secret) return null;
 
   try {
@@ -48,7 +64,9 @@ async function verifyAdminSessionEdgeDb(
   if (!userId || !rawToken) return false;
 
   try {
-    const tokenHash = await sha256HexEdge(rawToken);
+    const secret = getEdgeAuthSecret();
+    if (!secret) return false;
+    const tokenHash = await hmacSha256HexEdge(rawToken, secret);
     const endpoint =
       `${supabaseUrl.replace(/\/$/, "")}/rest/v1/admin_sessions` +
       `?select=id,expires_at,revoked_at,last_active_at` +

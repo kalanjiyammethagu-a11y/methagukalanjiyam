@@ -69,7 +69,11 @@ export async function POST(req: NextRequest) {
               payment_status: "failed",
               updated_at: new Date().toISOString(),
             })
-            .eq("razorpay_order_id", razorpay_order_id);
+            .eq("razorpay_order_id", razorpay_order_id)
+            .neq("payment_status", "paid")
+            .neq("payment_status", "refunded")
+            .neq("payment_status", "partially_refunded")
+            .neq("status", "cancelled");
 
           await (adminSupabase.from("audit_logs") as any).insert({
             action: "payment_verification_failed",

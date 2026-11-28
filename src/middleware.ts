@@ -111,6 +111,7 @@ function applyCacheHeaders(
     pathname.startsWith("/account") ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/cart") ||
+    pathname.startsWith("/orders") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/verify-email") ||
@@ -127,9 +128,12 @@ function applyCacheHeaders(
     response.headers.set("Expires", "0");
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("X-Content-Type-Options", "nosniff");
-    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    response.headers.set(
+      "Referrer-Policy",
+      pathname.startsWith("/orders") ? "no-referrer" : "strict-origin-when-cross-origin"
+    );
 
-    if (pathname.startsWith("/admin")) {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/orders")) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
     }
 
@@ -158,7 +162,9 @@ export async function middleware(request: NextRequest) {
   // 1. Strict CSRF verification on state-changing API endpoints
   if (
     ["POST", "PUT", "DELETE", "PATCH"].includes(request.method) &&
-    (pathname.startsWith("/api/orders") || pathname.startsWith("/api/auth") || pathname.startsWith("/api/admin"))
+    pathname.startsWith("/api/") &&
+    !pathname.startsWith("/api/webhooks/") &&
+    !pathname.startsWith("/api/cron/")
   ) {
     const origin = request.headers.get("origin");
     const host = request.headers.get("host");

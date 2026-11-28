@@ -385,14 +385,12 @@ export async function rotateAdminOtpChallenge(preAuthToken: string): Promise<Res
       ? {
           otp_hash: newOtpHash,
           resend_count: record.resend_count + 1,
-          attempts: 0,
           last_sent_at: nowIso,
           expires_at: newExpiresAt,
         }
       : {
           hashed_code: newOtpHash,
           resend_count: record.resend_count + 1,
-          attempts: 0,
           last_sent_at: nowIso,
           expires_at: newExpiresAt,
         };

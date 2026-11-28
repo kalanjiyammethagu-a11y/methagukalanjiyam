@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateOrderTrackingToken } from "@/lib/order-token";
 import { createClient } from "@/lib/supabase/server";
@@ -103,9 +104,10 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Generate unique business order number
-    const orderNumber = `MK-${Date.now().toString().slice(-6)}-${Math.floor(
-      1000 + Math.random() * 9000
-    )}`;
+    const orderNumber = `MK-${Date.now().toString().slice(-6)}-${crypto
+      .randomBytes(3)
+      .toString("hex")
+      .toUpperCase()}`;
 
     // 5. Create Razorpay order via server SDK / REST API (amount in Paise)
     const keyId =
