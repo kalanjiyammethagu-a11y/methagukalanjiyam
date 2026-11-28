@@ -237,6 +237,9 @@ export function getAutoplayEmbedUrl(url: string): string {
   if (!normalized) return "";
   try {
     const u = new URL(normalized);
+    if (u.protocol !== "https:" && u.protocol !== "http:") {
+      return "";
+    }
     const host = u.hostname.toLowerCase();
     if (host.includes("youtube") || host.includes("vimeo")) {
       u.searchParams.set("autoplay", "1");
@@ -248,6 +251,9 @@ export function getAutoplayEmbedUrl(url: string): string {
     }
     return u.toString();
   } catch {
+    if (!normalized.startsWith("/")) {
+      return "";
+    }
     const sep = normalized.includes("?") ? "&" : "?";
     return `${normalized}${sep}autoplay=true&muted=0&playsinline=1`;
   }

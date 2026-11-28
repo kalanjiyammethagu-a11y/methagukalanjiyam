@@ -7,9 +7,11 @@ const TEXT_ENCODER = new TextEncoder();
 export function getAuthSecret(explicitSecret?: string): string {
   const secret =
     explicitSecret ??
-    (process.env.AUTH_SECRET ||
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.RAZORPAY_KEY_SECRET);
+    (process.env.NODE_ENV === "production"
+      ? process.env.AUTH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
+      : process.env.AUTH_SECRET ||
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.RAZORPAY_KEY_SECRET);
 
   if (!secret) {
     throw new Error("Server authentication secret is missing from environment.");

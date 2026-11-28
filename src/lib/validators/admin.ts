@@ -243,9 +243,54 @@ export const adminSupporterSchema = z.object({
   photo_alt_en: z.string().trim().max(250).optional().nullable(),
   photo_alt_ta: z.string().trim().max(250).optional().nullable(),
   image: z.string().trim().optional(),
-  website_url: z.string().trim().url().or(z.literal("")).optional(),
-  instagramUrl: z.string().trim().url().or(z.literal("")).optional(),
-  whatsappUrl: z.string().trim().url().or(z.literal("")).optional(),
+  website_url: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "URL must use http:// or https://"
+    )
+    .optional(),
+  instagramUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "URL must use http:// or https://"
+    )
+    .optional(),
+  whatsappUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "URL must use http:// or https://"
+    )
+    .optional(),
   description: z.string().trim().optional().nullable(),
   description_en: z.string().trim().optional().nullable(),
   description_ta: z.string().trim().optional().nullable(),
@@ -322,10 +367,59 @@ export const adminVideoBaseSchema = z.object({
   poster_alt_en: z.string().trim().max(250).optional().nullable(),
   poster_alt_ta: z.string().trim().max(250).optional().nullable(),
   video_path: z.string().trim().optional().nullable(),
-  video_url: z.string().trim().optional().nullable(),
-  embed_url: z.string().trim().optional().nullable(),
+  video_url: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        if (val.startsWith("/") || /^lbry:\/\//i.test(val)) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "Media/embed URL must be relative, lbry://, or http(s)://"
+    )
+    .optional()
+    .nullable(),
+  embed_url: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        if (val.startsWith("/") || /^lbry:\/\//i.test(val)) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "Media/embed URL must be relative, lbry://, or http(s)://"
+    )
+    .optional()
+    .nullable(),
   poster_path: z.string().trim().optional().nullable(),
-  poster_url: z.string().trim().min(1, "Poster image is mandatory for video entries"),
+  poster_url: z
+    .string()
+    .trim()
+    .min(1, "Poster image is mandatory for video entries")
+    .refine(
+      (val) => {
+        if (val.startsWith("/")) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      "Poster URL must be relative or http(s)://"
+    ),
   duration_seconds: z.coerce.number().int().min(0).optional().nullable(),
   file_size_bytes: z.coerce.number().int().min(0).optional().nullable(),
   mime_type: z.string().trim().optional().nullable(),

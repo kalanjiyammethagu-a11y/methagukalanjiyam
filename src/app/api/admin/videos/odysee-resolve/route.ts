@@ -13,14 +13,20 @@ function isAllowedRemoteThumbnailUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === "https:") {
-      const host = parsed.hostname.toLowerCase();
-      // Block private/loopback literals for HTTPS fetches
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      // Block private/loopback/link-local/metadata literals for HTTPS fetches
       if (
         host === "localhost" ||
         host === "127.0.0.1" ||
         host === "0.0.0.0" ||
+        host === "::1" ||
+        host === "169.254.169.254" ||
+        host.startsWith("169.254.") ||
         host.startsWith("10.") ||
         host.startsWith("192.168.") ||
+        host.startsWith("fe80:") ||
+        host.startsWith("fc00:") ||
+        host.startsWith("fd") ||
         /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
         host.endsWith(".local")
       ) {

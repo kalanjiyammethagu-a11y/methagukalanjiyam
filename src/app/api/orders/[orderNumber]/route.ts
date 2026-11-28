@@ -237,27 +237,14 @@ export async function GET(
     }
 
     if (!isAuthorized) {
-      // Unauthenticated visitor: expose zero PII, zero address fields, zero line items or totals
-      return NextResponse.json({
-        order: {
-          id: order.id,
-          order_number: order.order_number,
-          status: order.status,
-          payment_status: order.payment_status,
-          created_at: order.created_at,
-          courier_name: courierName,
-          shipment_status: shipmentStatus,
-          shipment_events: [],
-          order_items: [],
-          shipping_address: {},
-          subtotal: 0,
-          shipping_fee: 0,
-          discount: 0,
-          total_amount: 0,
-          currency: order.currency,
+      // Unauthenticated visitor: deny access without disclosing order existence or status
+      return NextResponse.json(
+        {
+          error: "Unauthorized. Please provide a valid tracking token or phone number.",
           is_authorized: false,
         },
-      });
+        { status: 401 }
+      );
     }
 
     const sanitizedOrder: Record<string, any> = {

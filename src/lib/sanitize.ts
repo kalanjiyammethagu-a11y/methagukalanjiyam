@@ -6,16 +6,45 @@
 
 const DANGEROUS_PATTERNS = [
   /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
+  /<script\b[^>]*>/gi,
   /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
+  /<iframe\b[^>]*>/gi,
   /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
   /<embed\b[^>]*>/gi,
   /<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi,
+  /<svg\b[^>]*>/gi,
   /<math\b[^<]*(?:(?!<\/math>)<[^<]*)*<\/math>/gi,
-  /<(base|meta|link|form)\b[^>]*>/gi,
-  /\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s>]+)/gi,
-  /\s(href|src|formaction|xlink:href)\s*=\s*(?:'\s*(?:javascript|vbscript|data:text\/html)[^']*'|"[\s]*(?:javascript|vbscript|data:text\/html)[^"]*"|(?:javascript|vbscript|data:text\/html)[^\s>]+)/gi,
-  /\sstyle\s*=\s*(?:'[^']*(?:expression|javascript:|vbscript:|url\s*\()[^']*'|"[^"]*(?:expression|javascript:|vbscript:|url\s*\()[^"]*")/gi,
+  /<math\b[^>]*>/gi,
+  /<(base|meta|link|form|details|marquee|body)\b[^>]*>/gi,
+  /[\s/]on\w+\s*=\s*(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s/>]+)/gi,
+  /[\s/](href|src|formaction|xlink:href)\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,
+  /[\s/]style\s*=\s*(?:'[^']*(?:expression|javascript:|vbscript:|url\s*\()[^']*'|"[^"]*(?:expression|javascript:|vbscript:|url\s*\()[^"]*")/gi,
 ];
+
+function stripUnsafeUrlAttributes(html: string): string {
+  return html.replace(
+    /([\s/])(href|src|formaction|xlink:href)\s*=\s*(['"])(.*?)\3/gi,
+    (full, sep, attr, quote, rawVal) => {
+      const decoded = rawVal
+        .replace(/&#x([0-9a-f]+);?/gi, (_: string, hex: string) =>
+          String.fromCharCode(parseInt(hex, 16))
+        )
+        .replace(/&#(\d+);?/g, (_: string, dec: string) =>
+          String.fromCharCode(parseInt(dec, 10))
+        )
+        .replace(/[\s\x00-\x1f]/g, "")
+        .toLowerCase();
+      if (
+        decoded.startsWith("javascript:") ||
+        decoded.startsWith("vbscript:") ||
+        decoded.startsWith("data:text/html")
+      ) {
+        return `${sep}${attr}=${quote}#${quote}`;
+      }
+      return full;
+    }
+  );
+}
 
 export function sanitizeHtml(dirtyHtml: string): string {
   if (!dirtyHtml || typeof dirtyHtml !== "string") {
@@ -30,8 +59,12 @@ export function sanitizeHtml(dirtyHtml: string): string {
     prev = clean;
     iterations++;
     for (const pattern of DANGEROUS_PATTERNS) {
+      if (pattern.source.includes("(href|src|formaction|xlink:href)")) {
+        continue;
+      }
       clean = clean.replace(pattern, "");
     }
+    clean = stripUnsafeUrlAttributes(clean);
   }
 
   return clean;
