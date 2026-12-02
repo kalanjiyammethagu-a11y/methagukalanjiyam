@@ -149,6 +149,8 @@ export async function POST(req: NextRequest) {
       pages: data.pages || null,
       publisher: primaryPub,
       published_year: data.published_year || new Date().getFullYear(),
+      format: data.format?.trim() || "Paper Back",
+      language: data.language?.trim() || "தமிழ்",
       weight_grams: data.weight_grams || 350,
       is_featured: Boolean(data.is_featured),
       status: data.status || "published",
@@ -294,6 +296,8 @@ export async function PATCH(req: NextRequest) {
     if (updates.pages !== undefined) basePayload.pages = updates.pages;
     if (updates.publisher !== undefined) basePayload.publisher = updates.publisher;
     if (updates.published_year !== undefined) basePayload.published_year = updates.published_year;
+    if (updates.format !== undefined) basePayload.format = updates.format?.trim() || null;
+    if (updates.language !== undefined) basePayload.language = updates.language?.trim() || null;
     if (updates.weight_grams !== undefined) basePayload.weight_grams = updates.weight_grams;
     if (updates.sort_order !== undefined) basePayload.sort_order = updates.sort_order;
     if (updates.is_featured !== undefined) basePayload.is_featured = updates.is_featured;
