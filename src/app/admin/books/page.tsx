@@ -99,6 +99,9 @@ function mapSupabaseBook(b: any): AdminBook {
     stock: Number(b.stock || 0),
     slug: b.slug,
     pages: b.pages,
+    year: String(b.published_year || b.publication_year || 2024),
+    format: b.format || "Paper Back",
+    language: b.language || "தமிழ்",
     publisher: pubPair.ta || pubPair.en || b.publisher || "",
     publisherEn: pubPair.en || "",
     publisherTa: pubPair.ta || "",
@@ -247,6 +250,10 @@ function AdminBooksContent() {
     authorTa: "",
     price: 150,
     stock: 20,
+    publishedYear: new Date().getFullYear(),
+    pages: 120,
+    format: "Paper Back",
+    language: "தமிழ்",
     categorySlug: "history",
     categoryTa: "History & Archives",
     categoryEn: "History & Archives",
@@ -333,6 +340,10 @@ function AdminBooksContent() {
       authorTa: "",
       price: 150,
       stock: 20,
+      publishedYear: new Date().getFullYear(),
+      pages: 120,
+      format: "Paper Back",
+      language: "தமிழ்",
       categorySlug: firstActiveCat?.slug || "history",
       categoryTa: firstActiveCat?.name_ta || "History & Archives",
       categoryEn: firstActiveCat?.name_en || "History & Archives",
@@ -408,6 +419,10 @@ function AdminBooksContent() {
       authorTa: authorTaVal,
       price: book.price,
       stock: book.stock,
+      publishedYear: Number((book as any).year || 2024),
+      pages: Number(book.pages || 0) || 120,
+      format: (book as any).format || "Paper Back",
+      language: (book as any).language || "தமிழ்",
       categorySlug: matchedCat?.slug || book.categorySlug || "history",
       categoryTa: matchedCat?.name_ta || book.categoryTa || "History & Archives",
       categoryEn: matchedCat?.name_en || book.categoryEn || "History & Archives",
@@ -831,6 +846,10 @@ function AdminBooksContent() {
       quote_ta: formData.quoteTa.trim() || null,
       price: Number(formData.price),
       stock: Number(formData.stock),
+      published_year: formData.publishedYear ? Number(formData.publishedYear) : null,
+      pages: formData.pages ? Number(formData.pages) : null,
+      format: formData.format.trim() || "Paper Back",
+      language: formData.language.trim() || "தமிழ்",
       category_id: formData.categoryId || null,
       is_featured: Boolean(formData.isFeatured),
       ...(cleanCoverUrl && cleanCoverUrl !== BOOK_PLACEHOLDER_IMAGE
@@ -2261,6 +2280,50 @@ function AdminBooksContent() {
                     <option value="published">Published (Public)</option>
                     <option value="draft">Draft (Hidden)</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-700 font-tamil">வருடம் (Year)</label>
+                  <input
+                    type="number"
+                    min={1900}
+                    max={2100}
+                    value={formData.publishedYear}
+                    onChange={(e) => setFormData({ ...formData, publishedYear: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-700 font-tamil">பக்கங்கள் (Pages)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formData.pages}
+                    onChange={(e) => setFormData({ ...formData, pages: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-700">Format</label>
+                  <input
+                    type="text"
+                    value={formData.format}
+                    onChange={(e) => setFormData({ ...formData, format: e.target.value })}
+                    placeholder="Paper Back"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-700 font-tamil">மொழி (Language)</label>
+                  <input
+                    type="text"
+                    value={formData.language}
+                    onChange={(e) => setFormData({ ...formData, language: e.target.value })}
+                    placeholder="தமிழ்"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-tamil focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
+                  />
                 </div>
               </div>
 

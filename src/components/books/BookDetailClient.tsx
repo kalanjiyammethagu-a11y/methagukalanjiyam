@@ -560,8 +560,8 @@ export function BookDetailClient({ book }: BookDetailClientProps) {
                 { labelTa: "பக்கங்களின் எண்ணிக்கை", labelEn: "Page Count", value: book.pages ? `${book.pages} பக்கங்கள்` : undefined },
                 { labelTa: "பதிப்பகம்", labelEn: "Publisher", value: localized(book, "publisher", locale) },
                 { labelTa: "வகைப்பாடு", labelEn: "Taxonomy Genre", value: localized(book, "category", locale) },
-                { labelTa: "மொழி", labelEn: "Language", value: isTa ? "தமிழ் / English" : "Tamil / English" },
-                { labelTa: "நூல் வடிவம்", labelEn: "Binding", value: isTa ? "அரிய ஆவண மறுபதிப்பு (Archival Monograph)" : "Archival Edition" },
+                { labelTa: "மொழி", labelEn: "Language", value: book.language || (isTa ? "தமிழ் / English" : "Tamil / English") },
+                { labelTa: "நூல் வடிவம் (Format)", labelEn: "Format", value: book.format || "Paper Back" },
                 { labelTa: "ஆவண நம்பகத்தன்மை", labelEn: "Provenance", value: isTa ? "100% சரிபார்க்கப்பட்ட வரலாற்றுத் தரவு" : "100% Archival Verified" },
               ]
                 .filter((item) => item.value)

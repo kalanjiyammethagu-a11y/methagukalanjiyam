@@ -109,6 +109,7 @@ export async function generateMetadata({
     return {
       title: "ஆவணம் காணப்படவில்லை | Article Not Found — மேதகு களஞ்சியம்",
       description: "கோரப்பட்ட வரலாற்று ஆவணக் கட்டுரை களஞ்சியத்தில் காணப்படவில்லை.",
+      robots: { index: false, follow: false },
     };
   }
 

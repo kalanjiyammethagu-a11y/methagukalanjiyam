@@ -69,6 +69,8 @@ export function mapDbBookToBookItem(
     featured: Boolean(b.is_featured ?? staticFallback?.featured),
     pages: b.pages || staticFallback?.pages,
     year: String(b.published_year || b.publication_year || staticFallback?.year || "2024"),
+    format: b.format || staticFallback?.format || "Paper Back",
+    language: b.language || staticFallback?.language || "தமிழ்",
     publisher: publisherPair.ta || "மேதகு களஞ்சியம்",
     publisherEn: publisherPair.en || "Methagu Kalanjiyam",
     isbn: b.isbn || staticFallback?.isbn,

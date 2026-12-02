@@ -61,6 +61,8 @@ export interface AdminBook {
   slug: string;
   year?: string;
   pages?: number;
+  format?: string;
+  language?: string;
   publisher?: string;
   publisherEn?: string;
   publisherTa?: string;

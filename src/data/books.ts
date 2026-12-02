@@ -27,6 +27,8 @@ export interface BookItem {
   slug: string;
   year?: string;
   pages?: number;
+  format?: string;
+  language?: string;
   publisher?: string;
   publisherEn?: string;
   descriptionTa: string;

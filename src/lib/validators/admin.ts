@@ -71,6 +71,8 @@ export const adminBookSchema = z.object({
   quote_en: z.string().trim().max(400).optional().nullable(),
   quote_ta: z.string().trim().max(400).optional().nullable(),
   published_year: z.coerce.number().int().min(1900).max(2100).optional().nullable(),
+  format: z.string().trim().max(80).optional().nullable(),
+  language: z.string().trim().max(80).optional().nullable(),
   weight_grams: z.coerce.number().int().min(0).optional().nullable(),
   sort_order: z.coerce.number().int().min(0).default(0).optional(),
   is_featured: z.boolean().default(false).optional(),

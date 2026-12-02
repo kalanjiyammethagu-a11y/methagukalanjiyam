@@ -61,8 +61,9 @@ export const metadata: Metadata = {
     title: "மேதகு களஞ்சியம் — Rare Tamil Literature",
     description: "அரிய தமிழ் வரலாற்று நூல்கள் & தேசிய ஆவணப் பெட்டகம்",
     url: "https://methagukalanjiyam.in",
-    siteName: "Methagu Kalanjiyam",
+    siteName: "மேதகு களஞ்சியம்",
     locale: "ta_IN",
+    alternateLocale: ["en_IN"],
     type: "website",
     images: [
       {
