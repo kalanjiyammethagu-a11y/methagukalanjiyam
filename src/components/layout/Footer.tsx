@@ -7,17 +7,18 @@ import { usePathname } from "next/navigation";
 import { RotateCcw, Phone, MessageCircle } from "lucide-react";
 import { PostalSealIcon, ArchivalWaxSealIcon } from "@/components/ui/Icons";
 import { useLanguage } from "@/context/LanguageContext";
+import { useStoreWhatsAppNumber } from "@/hooks/useWhatsAppNumber";
 import {
   DISPLAY_PHONE,
   DISPLAY_WHATSAPP_LABEL_EN,
   DISPLAY_WHATSAPP_LABEL_TA,
-  WHATSAPP_NUMBER,
 } from "@/lib/whatsapp";
 
 export function Footer() {
   const pathname = usePathname();
   const { locale } = useLanguage();
   const isTa = locale === "ta";
+  const waNumber = useStoreWhatsAppNumber();
 
   // If on admin routes, let the dedicated admin layout render instead
   if (pathname?.startsWith("/admin")) {
@@ -114,7 +115,7 @@ export function Footer() {
                 <span>{DISPLAY_PHONE}</span>
               </a>
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={`https://wa.me/${waNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2.5 text-xs font-bold text-[#0D5C3A] dark:text-emerald-400 hover:underline transition-colors min-h-[36px] font-tamil"

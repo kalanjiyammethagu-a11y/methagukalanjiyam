@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/Icons";
 import { useLanguage } from "@/context/LanguageContext";
 import { useCart } from "@/context/CartContext";
+import { useStoreWhatsAppNumber } from "@/hooks/useWhatsAppNumber";
 
 interface MobileNavProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export function MobileNav({
   const pathname = usePathname();
   const { openSettings, setLocale, wishlist } = useLanguage();
   const { totalItems } = useCart();
+  const storeWaNumber = useStoreWhatsAppNumber();
   const isTa = locale === "ta";
   const drawerRef = React.useRef<HTMLDivElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -328,7 +330,7 @@ export function MobileNav({
 
           {/* Customer Support & Overseas Orders via WhatsApp */}
           <a
-            href={`https://wa.me/916384654946?text=${encodeURIComponent(
+            href={`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(
               "வணக்கம் மேதகு களஞ்சியம், வெளிநாட்டு ஆர்டர் மற்றும் உதவி மையம் தொடர்பாக தொடர்பு கொள்கிறேன்."
             )}`}
             target="_blank"

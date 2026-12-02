@@ -8,6 +8,7 @@ import {
 } from "@/types/razorpay";
 import { ShieldCheck, AlertCircle, RefreshCw, CheckCircle2, ArrowRight } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { useStoreWhatsAppNumber } from "@/hooks/useWhatsAppNumber";
 
 export interface RazorpayCheckoutProps {
   orderId: string; // Supabase order UUID
@@ -96,6 +97,7 @@ export function RazorpayCheckout({
   const [status, setStatus] = useState<CheckoutStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [attemptCount, setAttemptCount] = useState<number>(0);
+  const storeWaNumber = useStoreWhatsAppNumber();
 
   // Guard against accidental double-clicks or multiple concurrent modals
   const isOpeningRef = useRef(false);
@@ -373,7 +375,7 @@ export function RazorpayCheckout({
               <span>மீண்டும் முயற்சிக்கவும் (Try Again)</span>
             </button>
             <a
-              href={`https://wa.me/916384654946?text=${encodeURIComponent(
+              href={`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(
                 `வணக்கம், ஆர்டர் எண் ${orderNumber} கட்டணம் செலுத்துவதில் சிக்கல் உள்ளது. உதவி தேவை.`
               )}`}
               target="_blank"

@@ -143,7 +143,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
 
             {/* Center: Editorial Navigation Links */}
             <nav
-              className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 min-w-0"
+              className="hidden xl:flex flex-1 justify-center items-center gap-0.5 2xl:gap-1.5 min-w-0 overflow-hidden"
               aria-label={isTa ? "முதன்மை வழிசெலுத்தல்" : "Main Navigation"}
             >
               {navLinks.map((link) => {
@@ -156,7 +156,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                     key={link.href}
                     href={link.href}
                     aria-current={isActive ? "page" : undefined}
-                    className={`px-2 2xl:px-3 py-1.5 rounded-lg text-[12.5px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
+                    className={`px-1.5 2xl:px-3 py-1.5 rounded-lg text-[12px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
                       } ${isActive
                         ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] font-bold shadow-2xs"
                         : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
@@ -301,7 +301,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                 title={isTa ? "கணக்கு & ஆர்டர்கள்" : "Account & Orders"}
               >
                 <User className="h-4 w-4 text-[var(--color-accent)] shrink-0" />
-                <span className={`hidden sm:inline ${isTa ? "font-tamil" : "font-sans"}`}>
+                <span className={`hidden 2xl:inline ${isTa ? "font-tamil" : "font-sans"}`}>
                   {isTa ? "கணக்கு" : "Account"}
                 </span>
               </Link>

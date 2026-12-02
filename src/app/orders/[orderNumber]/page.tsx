@@ -26,7 +26,7 @@ import { formatINR } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { localized } from "@/lib/i18n";
 import { FEATURE_FLAGS, STORE_TUNABLES } from "@/lib/features";
-import { WHATSAPP_NUMBER } from "@/lib/whatsapp";
+import { useStoreWhatsAppNumber } from "@/hooks/useWhatsAppNumber";
 import {
   SHIPMENT_STATUS_LABELS,
   ST_COURIER_TRACKING_URL,
@@ -95,6 +95,7 @@ function OrderConfirmationContent() {
   const autoPrintTriggeredRef = React.useRef(false);
   const { locale } = useLanguage();
   const isTa = locale === "ta";
+  const storeWaNumber = useStoreWhatsAppNumber();
 
   const [order, setOrder] = React.useState<OrderDetail | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -265,7 +266,7 @@ function OrderConfirmationContent() {
               )}
 
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                href={`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(
                   `வணக்கம் மேதகு களஞ்சியம்,\nஎனது ஆர்டர் எண்: ${order.order_number} குறித்து விசாரிக்க விரும்புகிறேன்.`
                 )}`}
                 target="_blank"

@@ -2300,8 +2300,14 @@ function AdminBooksContent() {
                   <input
                     type="number"
                     min={1}
-                    value={formData.pages}
-                    onChange={(e) => setFormData({ ...formData, pages: Number(e.target.value) })}
+                    value={formData.pages === 0 ? "" : formData.pages}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        pages: e.target.value === "" ? 0 : Number(e.target.value),
+                      })
+                    }
+                    placeholder="200"
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
                   />
                 </div>
