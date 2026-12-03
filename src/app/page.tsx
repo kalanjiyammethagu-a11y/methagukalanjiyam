@@ -117,7 +117,9 @@ export default async function HomePage() {
     announcements = liveAnnouncements;
 
     if (dbBooks && dbBooks.length > 0) {
-      books = dbBooks.map((b: any) =>
+      const homeBooks = dbBooks.filter((b: any) => b.show_on_home !== false);
+      const sourceBooks = homeBooks.length > 0 ? homeBooks : dbBooks;
+      books = sourceBooks.map((b: any) =>
         mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
       );
     }

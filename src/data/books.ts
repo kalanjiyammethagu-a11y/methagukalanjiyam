@@ -37,6 +37,7 @@ export interface BookItem {
   quoteEn?: string;
   featured?: boolean;
   isNewComing?: boolean;
+  showOnHome?: boolean;
   isbn?: string;
 }
 

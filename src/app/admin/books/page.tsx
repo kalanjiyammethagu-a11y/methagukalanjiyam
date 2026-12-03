@@ -88,6 +88,7 @@ function mapSupabaseBook(b: any): AdminBook {
     categoryId: b.category_id || cat.id || null,
     isFeatured: Boolean(b.is_featured),
     isNewComing: Boolean(b.is_new_coming),
+    showOnHome: b.show_on_home ?? true,
     sortOrder: Number(b.sort_order ?? 0),
     image: cover.url,
     coverImagePath: cover.path,
@@ -262,6 +263,7 @@ function AdminBooksContent() {
     categoryId: "",
     isFeatured: false,
     isNewComing: false,
+    showOnHome: true,
     sortOrder: 5,
     image: "",
     cover_image_path: "",
@@ -354,6 +356,7 @@ function AdminBooksContent() {
       categoryId: firstActiveCat?.id || "",
       isFeatured: false,
       isNewComing: false,
+      showOnHome: true,
       sortOrder: 5,
       image: "",
       cover_image_path: "",
@@ -435,6 +438,7 @@ function AdminBooksContent() {
       categoryId: matchedCat?.id || book.categoryId || "",
       isFeatured: Boolean(book.isFeatured),
       isNewComing: Boolean(book.isNewComing),
+      showOnHome: book.showOnHome ?? true,
       sortOrder: Number((book as any).sortOrder ?? 5),
       image: hasRealCover ? book.image : "",
       cover_image_path: book.coverImagePath || "",
@@ -861,6 +865,7 @@ function AdminBooksContent() {
       category_id: formData.categoryId || null,
       is_featured: Boolean(formData.isFeatured),
       is_new_coming: Boolean(formData.isNewComing),
+      show_on_home: Boolean(formData.showOnHome),
       sort_order: Number(formData.sortOrder ?? 5),
       ...(cleanCoverUrl && cleanCoverUrl !== BOOK_PLACEHOLDER_IMAGE
         ? {
@@ -2210,6 +2215,24 @@ function AdminBooksContent() {
                         </span>
                         <span className="text-[10px] text-gray-500 block leading-tight">
                           Shows New Coming badge on storefront
+                        </span>
+                      </div>
+                    </label>
+                    <label className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white cursor-pointer hover:border-emerald-300 transition-colors min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.showOnHome)}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, showOnHome: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-[#0A6847] rounded cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-gray-900 block leading-tight font-tamil">
+                          Show on Home Page / முகப்புப் பக்கத்தில் காட்டு
+                        </span>
+                        <span className="text-[10px] text-gray-500 block leading-tight">
+                          Include this book in the Home page catalog grid
                         </span>
                       </div>
                     </label>

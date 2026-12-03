@@ -154,6 +154,7 @@ export async function POST(req: NextRequest) {
       weight_grams: data.weight_grams || 350,
       is_featured: Boolean(data.is_featured),
       is_new_coming: Boolean(data.is_new_coming),
+      show_on_home: data.show_on_home ?? true,
       status: data.status || "published",
       is_active: data.status === "published",
       sort_order: data.sort_order ?? 0,
@@ -303,6 +304,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.sort_order !== undefined) basePayload.sort_order = updates.sort_order;
     if (updates.is_featured !== undefined) basePayload.is_featured = updates.is_featured;
     if (updates.is_new_coming !== undefined) basePayload.is_new_coming = updates.is_new_coming;
+    if (updates.show_on_home !== undefined) basePayload.show_on_home = updates.show_on_home;
     if (updates.status !== undefined) {
       basePayload.status = updates.status;
       basePayload.is_active = updates.status === "published";

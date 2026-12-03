@@ -57,6 +57,7 @@ export interface AdminBook {
   categoryId?: string | null;
   isFeatured?: boolean;
   isNewComing?: boolean;
+  showOnHome?: boolean;
   sortOrder?: number;
   image: string;
   stock: number;

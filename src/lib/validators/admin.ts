@@ -77,6 +77,7 @@ export const adminBookSchema = z.object({
   sort_order: z.coerce.number().int().min(0).default(0).optional(),
   is_featured: z.boolean().default(false).optional(),
   is_new_coming: z.boolean().default(false).optional(),
+  show_on_home: z.boolean().default(true).optional(),
   status: z.enum(["draft", "published"]).default("published"),
 });
 
