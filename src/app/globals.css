@@ -180,6 +180,13 @@ html.dark {
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) var(--color-surface-subtle);
+  }
+
   body {
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
@@ -189,6 +196,7 @@ html.dark {
     -webkit-tap-highlight-color: transparent;
     caret-color: var(--color-accent);
     overflow-x: hidden;
+    overflow-x: clip;
     transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
   }
 
@@ -229,6 +237,25 @@ html.dark {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-accent);
+}
+
+/* Cross-browser scrollbar hide utility */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Safari WebKit backdrop-filter fallback for Tailwind backdrop-blur utilities */
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  .backdrop-blur-xl {
+    -webkit-backdrop-filter: blur(24px);
+  }
+  .backdrop-blur-2xl {
+    -webkit-backdrop-filter: blur(40px);
+  }
 }
 
 /* Accessible focus ring (WCAG 2.4.7 AA & 2.4.11) */
