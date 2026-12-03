@@ -39,7 +39,7 @@ async function resolveArticle(slug: string): Promise<ArticleDetailData | undefin
       const { data: legacyPost } = await (supabase.from("blogs") as any)
         .select("*")
         .eq("slug", slug)
-        .or("is_published.eq.true,status.eq.published")
+        .eq("is_published", true)
         .maybeSingle();
 
       if (legacyPost) {
