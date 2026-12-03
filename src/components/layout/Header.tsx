@@ -138,29 +138,31 @@ export function Header({ onOpenSearch }: HeaderProps) {
 
             {/* Center: Editorial Navigation Links */}
             <nav
-              className="hidden xl:flex flex-1 justify-center items-center gap-0.5 2xl:gap-1.5 min-w-0 overflow-hidden"
+              className="hidden xl:flex flex-1 min-w-0 overflow-x-auto no-scrollbar items-center"
               aria-label={isTa ? "முதன்மை வழிசெலுத்தல்" : "Main Navigation"}
             >
-              {navLinks.map((link) => {
-                const isActive =
-                  pathname === link.href ||
-                  (link.href !== "/" && pathname?.startsWith(link.href));
+              <div className="mx-auto flex items-center gap-1 2xl:gap-1.5">
+                {navLinks.map((link) => {
+                  const isActive =
+                    pathname === link.href ||
+                    (link.href !== "/" && pathname?.startsWith(link.href));
 
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`px-1.5 2xl:px-3 py-1.5 rounded-lg text-[12px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
-                      } ${isActive
-                        ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] font-bold shadow-2xs"
-                        : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-                      }`}
-                  >
-                    <span>{isTa ? link.labelTa : link.labelEn}</span>
-                  </Link>
-                );
-              })}
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`px-2 2xl:px-3 py-1.5 rounded-lg text-[12.5px] 2xl:text-sm font-medium transition-all min-h-[38px] flex items-center whitespace-nowrap shrink-0 ${isTa ? "font-tamil" : "font-sans"
+                        } ${isActive
+                          ? "bg-[var(--color-accent-light)] text-[var(--color-accent)] font-bold shadow-2xs"
+                          : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                        }`}
+                    >
+                      <span>{isTa ? link.labelTa : link.labelEn}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             </nav>
 
             {/* Right: Streamlined Action Toolbar (Apple / Stripe Design Hierarchy) */}
@@ -188,7 +190,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                   onClick={() => setLocale("ta")}
                   aria-pressed={isTa}
                   aria-label="தமிழுக்கு மாற்றுக"
-                  className={`min-h-[34px] h-[34px] px-2 2xl:px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center whitespace-nowrap font-tamil cursor-pointer ${isTa
+                  className={`min-h-[34px] h-[34px] px-2 2xl:px-2.5 rounded-lg text-xs font-bold leading-none transition-all flex items-center justify-center whitespace-nowrap font-tamil cursor-pointer ${isTa
                     ? "bg-[var(--color-surface-card)] text-[var(--color-accent)] shadow-2xs ring-1 ring-black/5"
                     : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink-primary)]"
                     }`}
@@ -201,7 +203,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                   onClick={() => setLocale("en")}
                   aria-pressed={!isTa}
                   aria-label="Switch to English"
-                  className={`min-h-[34px] h-[34px] px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center font-sans cursor-pointer ${!isTa
+                  className={`min-h-[34px] h-[34px] px-2.5 rounded-lg text-xs font-bold leading-none transition-all flex items-center justify-center font-sans cursor-pointer ${!isTa
                     ? "bg-[var(--color-surface-card)] text-[var(--color-accent)] shadow-2xs ring-1 ring-black/5"
                     : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink-primary)]"
                     }`}
