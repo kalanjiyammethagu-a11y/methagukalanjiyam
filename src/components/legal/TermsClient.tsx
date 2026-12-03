@@ -13,9 +13,27 @@ import { PostalSealIcon } from "@/components/ui/Icons";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { useLanguage } from "@/context/LanguageContext";
 
-export function TermsClient() {
+export interface EditableTermsData {
+  title_ta?: string;
+  title_en?: string;
+  subtitle_ta?: string;
+  subtitle_en?: string;
+  content_ta?: string;
+  content_en?: string;
+}
+
+export function TermsClient({ customTerms }: { customTerms?: EditableTermsData | null }) {
   const { locale } = useLanguage();
   const isTa = locale === "ta";
+  const heroTitle = isTa
+    ? customTerms?.title_ta || "விதிமுறைகளும் நிபந்தனைகளும்"
+    : customTerms?.title_en || "Terms & Conditions";
+  const heroSubtitle = isTa
+    ? customTerms?.subtitle_ta ||
+      "மேதகு களஞ்சியம் புத்தக நிலையத்தின் சேவை விதிகள், அஞ்சல் கொள்கை மற்றும் நூல்கள் விநியோக விதிமுறைகள்."
+    : customTerms?.subtitle_en ||
+      "Standard policies governing book acquisition, shipping timelines, packaging, and replacement guarantees.";
+  const customBody = (isTa ? customTerms?.content_ta : customTerms?.content_en)?.trim() || "";
 
   return (
     <div className="min-h-[100dvh] pb-24">
@@ -36,17 +54,21 @@ export function TermsClient() {
             {isTa ? "வெளிப்படையான சேவை விதிமுறைகள்" : "Transparent Commerce Terms"}
           </span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111111] dark:text-zinc-100 tracking-tight font-tamil leading-tight">
-            {isTa ? "விதிமுறைகளும் நிபந்தனைகளும்" : "Terms & Conditions"}
+            {heroTitle}
           </h1>
           <p className="text-sm sm:text-base text-[#444444] dark:text-zinc-300 font-tamil leading-relaxed">
-            {isTa
-              ? "மேதகு களஞ்சியம் புத்தக நிலையத்தின் சேவை விதிகள், அஞ்சல் கொள்கை மற்றும் நூல்கள் விநியோக விதிமுறைகள்."
-              : "Standard policies governing book acquisition, shipping timelines, packaging, and replacement guarantees."}
+            {heroSubtitle}
           </p>
         </div>
 
         {/* Content Card */}
         <div className="glass-panel rounded-3xl p-6 sm:p-10 border border-black/10 dark:border-white/10 bg-white/95 dark:bg-[#1F1F23] shadow-xl space-y-8">
+          {customBody ? (
+            <div className="text-sm sm:text-base text-[#333333] dark:text-zinc-200 font-tamil leading-[1.85] whitespace-pre-line">
+              {customBody}
+            </div>
+          ) : (
+            <>
           {/* Section 1 */}
           <section className="space-y-3">
             <div className="flex items-center gap-2.5 pb-2 border-b border-black/8 dark:border-white/10">
@@ -179,6 +201,8 @@ export function TermsClient() {
               </div>
             </div>
           </section>
+            </>
+          )}
 
           {/* Bottom Action */}
           <div className="pt-6 border-t border-black/8 dark:border-white/10 flex items-center justify-between">

@@ -54,6 +54,14 @@ export async function GET(req: NextRequest) {
           cod_enabled: false,
           razorpay_enabled: true,
         },
+        terms: settingsMap.terms || {
+          title_ta: "விதிமுறைகளும் நிபந்தனைகளும்",
+          title_en: "Terms & Conditions",
+          subtitle_ta: "மேதகு களஞ்சியம் புத்தக நிலையத்தின் சேவை விதிகள், அஞ்சல் கொள்கை மற்றும் நூல்கள் விநியோக விதிமுறைகள்.",
+          subtitle_en: "Standard policies governing book acquisition, shipping timelines, packaging, and replacement guarantees.",
+          content_ta: "",
+          content_en: "",
+        },
       },
     });
   } catch (err: any) {
@@ -84,7 +92,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const { general, shipping, payment } = parsed.data;
+    const { general, shipping, payment, terms } = parsed.data;
     const adminSupabase = createAdminClient();
     const nowIso = new Date().toISOString();
 
@@ -119,6 +127,18 @@ export async function PATCH(req: NextRequest) {
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+    }
+
+    if (terms) {
+      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+        key: "terms",
+        value: terms,
+        updated_at: nowIso,
+      });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      revalidatePath("/terms");
     }
 
     revalidatePath("/", "layout");

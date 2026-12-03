@@ -1,7 +1,10 @@
 import * as React from "react";
 import type { Metadata } from "next";
-import { TermsClient } from "@/components/legal/TermsClient";
+import { TermsClient, type EditableTermsData } from "@/components/legal/TermsClient";
 import { safeJsonLdStringify } from "@/lib/sanitize";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "விதிமுறைகளும் நிபந்தனைகளும் — Terms & Delivery Conditions | மேதகு களஞ்சியம்",
@@ -25,7 +28,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  let customTerms: EditableTermsData | null = null;
+  try {
+    const supabase = await createClient();
+    const { data } = await (supabase.from("site_settings") as any)
+      .select("value")
+      .eq("key", "terms")
+      .maybeSingle();
+    if (data?.value && typeof data.value === "object") {
+      customTerms = data.value as EditableTermsData;
+    }
+  } catch {
+    // Fallback to static terms
+  }
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -69,7 +85,7 @@ export default function TermsPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
-      <TermsClient />
+      <TermsClient customTerms={customTerms} />
     </>
   );
 }

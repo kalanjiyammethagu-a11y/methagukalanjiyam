@@ -35,6 +35,7 @@ function SignUpContent() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
   const [userLocale, setUserLocale] = React.useState<"ta" | "en">(isTa ? "ta" : "en");
+  const [acceptedTerms, setAcceptedTerms] = React.useState(false);
 
   // UI State
   const [loading, setLoading] = React.useState(false);
@@ -94,6 +95,15 @@ function SignUpContent() {
       return;
     }
 
+    if (!acceptedTerms) {
+      setErrorMessage(
+        isTa
+          ? "கணக்கை உருவாக்க விதிமுறைகள் & நிபந்தனைகளை ஏற்க வேண்டும்."
+          : "You must agree to the Terms & Conditions to create an account."
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -105,6 +115,7 @@ function SignUpContent() {
           password,
           full_name: fullName.trim(),
           locale: userLocale,
+          accepted_terms: true,
         }),
       });
 
@@ -408,6 +419,43 @@ function SignUpContent() {
                 </div>
               </div>
 
+              {/* Terms & Conditions Agreement */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.02] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#0A6847] rounded cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-[#333333] dark:text-zinc-200 font-tamil leading-relaxed">
+                  {isTa ? (
+                    <>
+                      நான்{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        className="text-[#0A6847] dark:text-emerald-400 font-bold underline"
+                      >
+                        விதிமுறைகள் & நிபந்தனைகளை
+                      </Link>{" "}
+                      படித்து ஏற்றுக்கொள்கிறேன். *
+                    </>
+                  ) : (
+                    <>
+                      I have read and agree to the{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        className="text-[#0A6847] dark:text-emerald-400 font-bold underline"
+                      >
+                        Terms & Conditions
+                      </Link>
+                      . *
+                    </>
+                  )}
+                </span>
+              </label>
+
               <div className="flex items-center gap-3 pt-2">
                 <button
                   type="button"
@@ -420,7 +468,7 @@ function SignUpContent() {
 
                 <button
                   type="submit"
-                  disabled={loading || fullName.trim().length < 2}
+                  disabled={loading || fullName.trim().length < 2 || !acceptedTerms}
                   className="flex-1 h-11 rounded-xl bg-[#0A6847] hover:bg-[#085036] disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md font-tamil"
                 >
                   {loading ? (

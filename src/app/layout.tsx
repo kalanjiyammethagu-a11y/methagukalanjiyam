@@ -10,6 +10,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import { CartProvider } from "@/context/CartContext";
 import { safeJsonLdStringify } from "@/lib/sanitize";
 import { SettingsModal } from "@/components/layout/SettingsModal";
+import { CookieConsentBanner } from "@/components/layout/CookieConsentBanner";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -165,6 +166,13 @@ export default function RootLayout({
     >
       <head>
         <meta name="google" content="notranslate" />
+        {process.env.NEXT_PUBLIC_SUPABASE_URL &&
+          !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder") && (
+            <>
+              <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="anonymous" />
+              <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_SUPABASE_URL} />
+            </>
+          )}
         {/* Dublin Core Archival Metadata (ISO 15836 Standard) */}
         <meta name="DC.title" content="மேதகு களஞ்சியம் — Rare Tamil Literature & National Archives" />
         <meta name="DC.creator" content="மேதகு களஞ்சியம் (Methagu Kalanjiyam)" />
@@ -207,6 +215,9 @@ export default function RootLayout({
 
             {/* Platform Settings Modal */}
             <SettingsModal />
+
+            {/* Legal Cookie Consent Banner */}
+            <CookieConsentBanner />
 
             {/* Floating WhatsApp Action on Every Page */}
             <FloatingWhatsApp />

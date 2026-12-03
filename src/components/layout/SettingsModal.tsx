@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Sliders, Type, Sun, MapPin, Check, Globe } from "lucide-react";
+import Link from "next/link";
+import { Sliders, Type, Sun, MapPin, Check, Globe, FileText, ExternalLink } from "lucide-react";
 import { useLanguage, type FontSize, type ReadingTheme, type ShippingRegion } from "@/context/LanguageContext";
 import { Modal } from "@/components/ui/Modal";
 
@@ -257,8 +258,17 @@ export function SettingsModal() {
           </form>
         </div>
 
-        {/* Done / Close Button in body */}
-        <div className="pt-4 border-t border-black/8 dark:border-white/10 flex items-center justify-end">
+        {/* Legal / Terms & Conditions Link */}
+        <div className="pt-4 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
+          <Link
+            href="/terms"
+            onClick={closeSettings}
+            className="inline-flex items-center gap-2 text-xs font-bold text-[#0A6847] dark:text-emerald-400 hover:underline font-tamil min-h-[44px]"
+          >
+            <FileText className="h-4 w-4 shrink-0" />
+            <span>{isTa ? "விதிமுறைகள் & நிபந்தனைகள்" : "Terms & Conditions"}</span>
+            <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+          </Link>
           <button
             type="button"
             onClick={closeSettings}

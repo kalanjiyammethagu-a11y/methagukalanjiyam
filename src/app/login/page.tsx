@@ -32,6 +32,7 @@ function LoginForm() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [fullName, setFullName] = React.useState("");
+  const [acceptedTerms, setAcceptedTerms] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [serverSuccess, setServerSuccess] = React.useState<string | null>(null);
@@ -126,6 +127,11 @@ function LoginForm() {
     if (tab === "register") {
       const fnErr = validate("fullName", fullName);
       if (fnErr) newErrors.fullName = fnErr;
+      if (!acceptedTerms) {
+        newErrors.terms = isTa
+          ? "விதிமுறைகள் & நிபந்தனைகளை ஏற்க வேண்டும்."
+          : "You must agree to the Terms & Conditions.";
+      }
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -176,6 +182,7 @@ function LoginForm() {
             password,
             full_name: fullName.trim(),
             locale: isTa ? "ta" : "en",
+            accepted_terms: true,
           }),
         });
 
@@ -531,6 +538,57 @@ function LoginForm() {
                   </p>
                 )}
               </div>
+
+              {tab === "register" && (
+                <div className="space-y-1">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.02] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => {
+                        setAcceptedTerms(e.target.checked);
+                        if (e.target.checked) {
+                          setErrors((prev) => ({ ...prev, terms: "" }));
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 accent-[#0A6847] rounded cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs text-[#333333] dark:text-zinc-200 font-tamil leading-relaxed">
+                      {isTa ? (
+                        <>
+                          நான்{" "}
+                          <Link
+                            href="/terms"
+                            target="_blank"
+                            className="text-[#0A6847] dark:text-emerald-400 font-bold underline"
+                          >
+                            விதிமுறைகள் & நிபந்தனைகளை
+                          </Link>{" "}
+                          ஏற்றுக்கொள்கிறேன். *
+                        </>
+                      ) : (
+                        <>
+                          I agree to the{" "}
+                          <Link
+                            href="/terms"
+                            target="_blank"
+                            className="text-[#0A6847] dark:text-emerald-400 font-bold underline"
+                          >
+                            Terms & Conditions
+                          </Link>
+                          . *
+                        </>
+                      )}
+                    </span>
+                  </label>
+                  {errors.terms && (
+                    <p className="text-xs text-rose-600 dark:text-rose-400 font-tamil flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3 shrink-0" />
+                      <span>{errors.terms}</span>
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Submit CTA button (Fitts's Law ≥44px) */}
               <Button

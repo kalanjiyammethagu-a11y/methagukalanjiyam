@@ -48,6 +48,9 @@ export const userSignUpSchema = z
         "Password must contain at least one uppercase letter, one lowercase letter, and one number"
       ),
     locale: z.enum(["ta", "en"]).default("ta"),
+    accepted_terms: z.literal(true, {
+      errorMap: () => ({ message: "You must agree to the Terms & Conditions" }),
+    }),
   })
   .strict();
 

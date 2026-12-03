@@ -18,6 +18,7 @@ import {
 
 export default function AdminSettingsPage() {
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [backupCount, setBackupCount] = React.useState<number | null>(null);
   const [generatedBackupCodes, setGeneratedBackupCodes] = React.useState<string[]>([]);
@@ -41,6 +42,16 @@ export default function AdminSettingsPage() {
   const [pincodeNoteTa, setPincodeNoteTa] = React.useState(
     "இந்தியா முழுவதும் 19,100+ அஞ்சல் குறியீடுகளுக்கு விரைவு அஞ்சல் மற்றும் தமிழ்நாடு / புதுச்சேரிக்கு ST கூரியர் சேவை."
   );
+  const [termsTitleTa, setTermsTitleTa] = React.useState("விதிமுறைகளும் நிபந்தனைகளும்");
+  const [termsTitleEn, setTermsTitleEn] = React.useState("Terms & Conditions");
+  const [termsSubtitleTa, setTermsSubtitleTa] = React.useState(
+    "மேதகு களஞ்சியம் புத்தக நிலையத்தின் சேவை விதிகள், அஞ்சல் கொள்கை மற்றும் நூல்கள் விநியோக விதிமுறைகள்."
+  );
+  const [termsSubtitleEn, setTermsSubtitleEn] = React.useState(
+    "Standard policies governing book acquisition, shipping timelines, packaging, and replacement guarantees."
+  );
+  const [termsContentTa, setTermsContentTa] = React.useState("");
+  const [termsContentEn, setTermsContentEn] = React.useState("");
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -56,6 +67,7 @@ export default function AdminSettingsPage() {
           const data = await res.json();
           const g = data.settings?.general || {};
           const s = data.settings?.shipping || {};
+          const tm = data.settings?.terms || {};
 
           if (g.site_name_en || g.site_name) setStoreName(g.site_name_en || g.site_name);
           if (g.site_name_ta) setStoreNameTa(g.site_name_ta);
@@ -70,6 +82,13 @@ export default function AdminSettingsPage() {
           if (s.deliverable_pincodes_mode) setPincodeMode(s.deliverable_pincodes_mode);
           if (s.deliverable_pincodes_note) setPincodeNote(s.deliverable_pincodes_note);
           if (s.deliverable_pincodes_note_ta) setPincodeNoteTa(s.deliverable_pincodes_note_ta);
+
+          if (tm.title_ta) setTermsTitleTa(tm.title_ta);
+          if (tm.title_en) setTermsTitleEn(tm.title_en);
+          if (tm.subtitle_ta) setTermsSubtitleTa(tm.subtitle_ta);
+          if (tm.subtitle_en) setTermsSubtitleEn(tm.subtitle_en);
+          if (tm.content_ta !== undefined) setTermsContentTa(tm.content_ta || "");
+          if (tm.content_en !== undefined) setTermsContentEn(tm.content_en || "");
         }
       } catch (err) {
         console.warn("Could not load live settings, using defaults:", err);
@@ -81,6 +100,7 @@ export default function AdminSettingsPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setSaveStatus(null);
 
     try {
       const res = await fetch("/api/admin/settings", {
@@ -107,15 +127,35 @@ export default function AdminSettingsPage() {
             deliverable_pincodes_note: pincodeNote,
             deliverable_pincodes_note_ta: pincodeNoteTa,
           },
+          terms: {
+            title_ta: termsTitleTa.trim() || "விதிமுறைகளும் நிபந்தனைகளும்",
+            title_en: termsTitleEn.trim() || "Terms & Conditions",
+            subtitle_ta: termsSubtitleTa.trim(),
+            subtitle_en: termsSubtitleEn.trim(),
+            content_ta: termsContentTa,
+            content_en: termsContentEn,
+          },
         }),
       });
 
       if (res.ok) {
+        setSaveStatus({
+          type: "success",
+          message: "Settings and Terms & Conditions saved successfully to database.",
+        });
         showToast("Settings saved successfully to database!");
       } else {
+        setSaveStatus({
+          type: "error",
+          message: "Error updating settings in database. Please check all fields.",
+        });
         showToast("Error updating settings in database");
       }
     } catch {
+      setSaveStatus({
+        type: "error",
+        message: "Network error saving settings. Please try again.",
+      });
       showToast("Network error saving settings");
     } finally {
       setSaving(false);
@@ -510,6 +550,118 @@ export default function AdminSettingsPage() {
             </div>
           )}
         </div>
+
+        {/* Section 7: Editable Terms & Conditions */}
+        <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+            <div>
+              <h3 className="font-bold text-base text-gray-900 font-tamil">
+                Terms &amp; Conditions (விதிமுறைகள் &amp; நிபந்தனைகள்)
+              </h3>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Leave content blank to use the default structured policy, or enter custom text to publish on /terms.
+              </p>
+            </div>
+            <Link
+              href="/terms"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-colors shrink-0"
+            >
+              <span>Preview /terms</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 font-tamil block mb-1">
+                தலைப்பு (Title in Tamil)
+              </label>
+              <input
+                type="text"
+                value={termsTitleTa}
+                onChange={(e) => setTermsTitleTa(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-tamil text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[40px]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                Title (English)
+              </label>
+              <input
+                type="text"
+                value={termsTitleEn}
+                onChange={(e) => setTermsTitleEn(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[40px]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 font-tamil block mb-1">
+                துணைத் தலைப்பு (Subtitle in Tamil)
+              </label>
+              <input
+                type="text"
+                value={termsSubtitleTa}
+                onChange={(e) => setTermsSubtitleTa(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-tamil text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[40px]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                Subtitle (English)
+              </label>
+              <input
+                type="text"
+                value={termsSubtitleEn}
+                onChange={(e) => setTermsSubtitleEn(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[40px]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 font-tamil block mb-1">
+                விதிமுறைகள் உள்ளடக்கம் (Content in Tamil)
+              </label>
+              <textarea
+                rows={6}
+                value={termsContentTa}
+                onChange={(e) => setTermsContentTa(e.target.value)}
+                placeholder="விருப்பமான தமிழ் விதிமுறைகள் உள்ளடக்கத்தை இங்கே உள்ளிடவும்..."
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-tamil text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                Terms Content (English)
+              </label>
+              <textarea
+                rows={6}
+                value={termsContentEn}
+                onChange={(e) => setTermsContentEn(e.target.value)}
+                placeholder="Enter custom English Terms & Conditions content here..."
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Inline Save Status Banner */}
+        {saveStatus && (
+          <div
+            role="status"
+            className={`p-4 rounded-2xl border flex items-center gap-3 text-xs font-semibold ${
+              saveStatus.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-rose-50 border-rose-200 text-rose-900"
+            }`}
+          >
+            <CheckCircle2
+              className={`h-4 w-4 shrink-0 ${
+                saveStatus.type === "success" ? "text-emerald-600" : "text-rose-600"
+              }`}
+            />
+            <span>{saveStatus.message}</span>
+          </div>
+        )}
 
         {/* Submit */}
         <div className="flex items-center justify-end">

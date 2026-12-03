@@ -635,14 +635,26 @@ export const adminPaymentSettingsSchema = z
   })
   .strict();
 
+export const adminTermsSettingsSchema = z
+  .object({
+    title_ta: z.string().trim().min(1).max(200).optional(),
+    title_en: z.string().trim().min(1).max(200).optional(),
+    subtitle_ta: z.string().trim().max(500).optional(),
+    subtitle_en: z.string().trim().max(500).optional(),
+    content_ta: z.string().trim().max(20000).optional(),
+    content_en: z.string().trim().max(20000).optional(),
+  })
+  .strict();
+
 export const adminSettingsUpdateSchema = z
   .object({
     general: adminGeneralSettingsSchema.optional(),
     shipping: adminShippingSettingsSchema.optional(),
     payment: adminPaymentSettingsSchema.optional(),
+    terms: adminTermsSettingsSchema.optional(),
   })
   .strict()
   .refine(
-    (data) => Boolean(data.general || data.shipping || data.payment),
-    "At least one settings group (general, shipping, or payment) must be provided"
+    (data) => Boolean(data.general || data.shipping || data.payment || data.terms),
+    "At least one settings group (general, shipping, payment, or terms) must be provided"
   );
