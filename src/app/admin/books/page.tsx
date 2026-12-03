@@ -87,6 +87,8 @@ function mapSupabaseBook(b: any): AdminBook {
     categorySlug: cat.slug || "history",
     categoryId: b.category_id || cat.id || null,
     isFeatured: Boolean(b.is_featured),
+    isNewComing: Boolean(b.is_new_coming),
+    sortOrder: Number(b.sort_order ?? 0),
     image: cover.url,
     coverImagePath: cover.path,
     coverImageUrl: cover.url,
@@ -259,6 +261,8 @@ function AdminBooksContent() {
     categoryEn: "History & Archives",
     categoryId: "",
     isFeatured: false,
+    isNewComing: false,
+    sortOrder: 5,
     image: "",
     cover_image_path: "",
     coverAltEn: "",
@@ -349,6 +353,8 @@ function AdminBooksContent() {
       categoryEn: firstActiveCat?.name_en || "History & Archives",
       categoryId: firstActiveCat?.id || "",
       isFeatured: false,
+      isNewComing: false,
+      sortOrder: 5,
       image: "",
       cover_image_path: "",
       coverAltEn: "",
@@ -428,6 +434,8 @@ function AdminBooksContent() {
       categoryEn: matchedCat?.name_en || book.categoryEn || "History & Archives",
       categoryId: matchedCat?.id || book.categoryId || "",
       isFeatured: Boolean(book.isFeatured),
+      isNewComing: Boolean(book.isNewComing),
+      sortOrder: Number((book as any).sortOrder ?? 5),
       image: hasRealCover ? book.image : "",
       cover_image_path: book.coverImagePath || "",
       coverAltEn: book.coverAltEn || "",
@@ -852,6 +860,8 @@ function AdminBooksContent() {
       language: formData.language.trim() || "தமிழ்",
       category_id: formData.categoryId || null,
       is_featured: Boolean(formData.isFeatured),
+      is_new_coming: Boolean(formData.isNewComing),
+      sort_order: Number(formData.sortOrder ?? 5),
       ...(cleanCoverUrl && cleanCoverUrl !== BOOK_PLACEHOLDER_IMAGE
         ? {
           cover_image_url: cleanCoverUrl,
@@ -2185,6 +2195,42 @@ function AdminBooksContent() {
                         </span>
                       </div>
                     </label>
+                    <label className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white cursor-pointer hover:border-emerald-300 transition-colors min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.isNewComing)}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, isNewComing: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-emerald-600 rounded cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-gray-900 block leading-tight font-tamil">
+                          New Coming / புதிய வரவு
+                        </span>
+                        <span className="text-[10px] text-gray-500 block leading-tight">
+                          Shows New Coming badge on storefront
+                        </span>
+                      </div>
+                    </label>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-gray-700 font-tamil">
+                        முன்னுரிமை (Author / Book Priority)
+                      </label>
+                      <select
+                        value={formData.sortOrder}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, sortOrder: Number(e.target.value) }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-white focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px] cursor-pointer font-tamil"
+                      >
+                        <option value={1}>1 — மிக முக்கியம் (Top Priority)</option>
+                        <option value={2}>2 — உயர் முன்னுரிமை (High Priority)</option>
+                        <option value={3}>3 — நடுத்தர முன்னுரிமை (Medium)</option>
+                        <option value={4}>4 — சாதாரணம் (Normal)</option>
+                        <option value={5}>5+ — நிலையான வரிசை (5+ Standard)</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -2252,8 +2298,13 @@ function AdminBooksContent() {
                     type="number"
                     required
                     min={0}
-                    value={formData.price}
-                    onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })}
+                    value={formData.price === 0 ? "" : formData.price}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        price: e.target.value === "" ? 0 : Number(e.target.value),
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
                   />
                 </div>
@@ -2263,8 +2314,13 @@ function AdminBooksContent() {
                     type="number"
                     required
                     min={0}
-                    value={formData.stock}
-                    onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })}
+                    value={formData.stock === 0 ? "" : formData.stock}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        stock: e.target.value === "" ? 0 : Number(e.target.value),
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
                   />
                 </div>
@@ -2290,8 +2346,13 @@ function AdminBooksContent() {
                     type="number"
                     min={1900}
                     max={2100}
-                    value={formData.publishedYear}
-                    onChange={(e) => setFormData({ ...formData, publishedYear: Number(e.target.value) })}
+                    value={formData.publishedYear === 0 ? "" : formData.publishedYear}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        publishedYear: e.target.value === "" ? 0 : Number(e.target.value),
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-mono focus:ring-2 focus:ring-[#0A6847]/30 focus:outline-none min-h-[44px]"
                   />
                 </div>

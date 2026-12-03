@@ -87,11 +87,6 @@ export function Header({ onOpenSearch }: HeaderProps) {
       labelTa: "ஆதரவாளர்கள்",
       labelEn: "Supporters",
     },
-    {
-      href: "/certificate",
-      labelTa: "சான்றிதழ்",
-      labelEn: "Certificate",
-    },
   ];
 
   return (

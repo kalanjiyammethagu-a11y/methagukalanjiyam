@@ -101,8 +101,9 @@ export default async function HomePage() {
         (supabase.from("books") as any)
           .select("*, categories(name_ta, name_en, slug)")
           .eq("status", "published")
-          .order("created_at", { ascending: false })
-          .order("sort_order", { ascending: true }),
+          .order("is_featured", { ascending: false })
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: false }),
         (supabase.from("blog_posts") as any)
           .select("slug, cover_image_url, cover_image")
           .eq("status", "published"),

@@ -33,6 +33,7 @@ export interface BookCardData {
   stock: number;
   slug: string;
   featured?: boolean;
+  isNewComing?: boolean;
   year?: string | number;
   pages?: number;
   createdAt?: string | null;
@@ -133,13 +134,18 @@ export function BookCard({
         className
       )}
     >
-      {/* Top-left Status Badges (Best Seller & Sold-out) */}
-      {(book.featured || isSoldOut) && (
+      {/* Top-left Status Badges (Best Seller, New Coming & Sold-out) */}
+      {(book.featured || book.isNewComing || isSoldOut) && (
         <div className="absolute top-2 left-2 z-20 flex flex-col items-start gap-1">
           {book.featured && (
             <Badge variant="gold" className="text-[11px] px-2.5 py-0.5 shadow-xs font-bold">
               <Star className="h-3 w-3 fill-amber-500 text-amber-500 shrink-0" />
               <span>{locale === "ta" ? "அதிகம் விற்பனை" : "Best Seller"}</span>
+            </Badge>
+          )}
+          {book.isNewComing && (
+            <Badge variant="success" className="text-[11px] px-2.5 py-0.5 shadow-xs font-bold">
+              <span>{locale === "ta" ? "புதிய வரவு" : "New Coming"}</span>
             </Badge>
           )}
           {isSoldOut && (

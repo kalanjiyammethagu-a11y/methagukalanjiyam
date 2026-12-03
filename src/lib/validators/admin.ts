@@ -76,6 +76,7 @@ export const adminBookSchema = z.object({
   weight_grams: z.coerce.number().int().min(0).optional().nullable(),
   sort_order: z.coerce.number().int().min(0).default(0).optional(),
   is_featured: z.boolean().default(false).optional(),
+  is_new_coming: z.boolean().default(false).optional(),
   status: z.enum(["draft", "published"]).default("published"),
 });
 
