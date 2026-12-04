@@ -11,8 +11,10 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search") || searchParams.get("q") || "";
     const category = searchParams.get("category") || "all";
     const sort = searchParams.get("sort") || "relevance";
-    const limit = Math.min(Number(searchParams.get("limit") || 50), 100);
-    const offset = Math.max(Number(searchParams.get("offset") || 0), 0);
+    const rawLimit = Number.parseInt(searchParams.get("limit") || "50", 10);
+    const rawOffset = Number.parseInt(searchParams.get("offset") || "0", 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
 
     try {
       const supabase = await createClient();

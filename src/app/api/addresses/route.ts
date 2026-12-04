@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest) {
 
     if (error) {
       console.error("GET /api/addresses error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to load addresses" }, { status: 500 });
     }
 
     return NextResponse.json({ addresses: addresses || [] });
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       console.error("POST /api/addresses error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to save address" }, { status: 500 });
     }
 
     return NextResponse.json({ address: newAddress, message: "Address saved successfully" }, { status: 201 });
@@ -183,7 +183,7 @@ export async function PATCH(req: NextRequest) {
 
     if (error) {
       console.error("PATCH /api/addresses error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to update address" }, { status: 500 });
     }
 
     return NextResponse.json({ address: updatedAddress, message: "Address updated successfully" });
@@ -219,7 +219,7 @@ export async function DELETE(req: NextRequest) {
 
     if (error) {
       console.error("DELETE /api/addresses error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to delete address" }, { status: 500 });
     }
 
     return NextResponse.json({ message: "Address deleted successfully" });

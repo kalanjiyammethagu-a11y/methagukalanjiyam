@@ -17,16 +17,20 @@ export async function GET(req: NextRequest) {
         .select(
           "id, order_number, total_amount, status, payment_status, courier, courier_name, shipping_address, shipping_fee, created_at, order_items (book_id, title, price, quantity, line_total)"
         )
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(2000),
       (adminSupabase.from("books") as any)
-        .select("id, categories (name_en, name_ta, slug)"),
+        .select("id, categories (name_en, name_ta, slug)")
+        .limit(500),
     ]);
 
     if (ordersRes.error) {
-      return NextResponse.json({ error: ordersRes.error.message }, { status: 500 });
+      console.error("GET /api/admin/analytics orders error:", ordersRes.error);
+      return NextResponse.json({ error: "Failed to load order analytics" }, { status: 500 });
     }
     if (booksRes.error) {
-      return NextResponse.json({ error: booksRes.error.message }, { status: 500 });
+      console.error("GET /api/admin/analytics books error:", booksRes.error);
+      return NextResponse.json({ error: "Failed to load catalog analytics" }, { status: 500 });
     }
 
     const orders: any[] = ordersRes.data || [];

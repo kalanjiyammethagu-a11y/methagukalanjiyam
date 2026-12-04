@@ -196,11 +196,11 @@ export async function GET(
       }
     }
 
-    // Block logged-in non-owners from inspecting another customer's order without valid phone proof
+    // Block logged-in non-owners without valid token/phone proof using 404 to prevent order-number enumeration
     if (!isAuthorized && authenticatedUserId && order.user_id && authenticatedUserId !== order.user_id) {
       return NextResponse.json(
-        { error: "Forbidden: You do not have permission to view this order." },
-        { status: 403 }
+        { error: "Order not found" },
+        { status: 404 }
       );
     }
 

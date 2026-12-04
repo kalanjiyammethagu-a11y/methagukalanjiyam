@@ -79,7 +79,8 @@ export async function GET(_req: NextRequest) {
       `
       )
       .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(100);
 
     if (error && isSchemaMissingError(error)) {
       ({ data: orders, error } = await (supabase.from("orders") as any)

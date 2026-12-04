@@ -59,7 +59,8 @@ export async function GET(req: NextRequest) {
         )
       `
       )
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(1000);
 
     if (error && isSchemaMissingError(error)) {
       schemaReady = false;
@@ -70,12 +71,13 @@ export async function GET(req: NextRequest) {
           order_items (*)
         `
         )
-        .order("created_at", { ascending: false }));
+        .order("created_at", { ascending: false })
+        .limit(1000));
     }
 
     if (error) {
       console.error("Failed to fetch admin orders:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to load orders" }, { status: 500 });
     }
 
     const normalizedOrders = (orders || []).map((o: any) => {

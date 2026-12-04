@@ -41,19 +41,17 @@ export function Toast({ toast, onClose, locale }: ToastProps) {
       className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-6 inset-x-4 sm:inset-x-auto sm:right-6 z-[var(--z-toast)] flex justify-center sm:justify-end pointer-events-none animate-in fade-in slide-in-from-bottom-5 duration-200"
     >
       <div
-        className={`w-full sm:max-w-md pointer-events-auto bg-[var(--color-surface-card)]/95 backdrop-blur-2xl border rounded-2xl p-4 shadow-2xl flex items-start gap-3.5 text-[var(--color-ink-primary)] transition-all ${
-          isError
-            ? "border-rose-500/30 dark:border-rose-500/40"
-            : "border-[var(--color-border-subtle)]"
-        }`}
+        className={`w-full sm:max-w-md pointer-events-auto bg-[var(--color-surface-card)]/95 backdrop-blur-2xl border rounded-2xl p-4 shadow-2xl flex items-start gap-3.5 text-[var(--color-ink-primary)] transition-all ${isError
+          ? "border-rose-500/30 dark:border-rose-500/40"
+          : "border-[var(--color-border-subtle)]"
+          }`}
       >
         {/* Leading Icon Badge */}
         <div
-          className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-            isError
-              ? "bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400"
-              : "bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-          }`}
+          className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isError
+            ? "bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400"
+            : "bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+            }`}
         >
           {toast.type === "wishlist" ? (
             <BookmarkRibbonIcon className="h-5 w-5 text-[var(--color-accent)]" />
