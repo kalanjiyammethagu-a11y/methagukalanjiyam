@@ -3,9 +3,10 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 import * as React from "react";
 import Link from "next/link";
-import { MessageCircle, ArrowRight } from "lucide-react";
+import { MessageCircle, ArrowRight, Users } from "lucide-react";
 import { ArchivalWaxSealIcon, ArchivalFolioIcon, PostalSealIcon } from "@/components/ui/Icons";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { SupporterCard, type SupporterData } from "@/components/supporters/SupporterCard";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -183,15 +184,29 @@ export function SupportersCatalogClient({
         </div>
 
         {/* Supporters Grid (Gestalt Similarity) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-          {supporters.map((supporter) => (
-            <SupporterCard
-              key={supporter.id}
-              supporter={supporter}
-              locale={locale}
-            />
-          ))}
-        </div>
+        {supporters.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+            {supporters.map((supporter) => (
+              <SupporterCard
+                key={supporter.id}
+                supporter={supporter}
+                locale={locale}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Users className="h-10 w-10 text-[#0A6847] dark:text-emerald-400" />}
+            titleTa="ஆதரவாளர்கள் பட்டியல் விரைவில் வெளியிடப்படும்"
+            titleEn="Supporters Directory Coming Soon"
+            descriptionTa="களஞ்சியத்தின் ஆதரவாளர்கள் மற்றும் பங்களிப்பாளர்கள் விவரங்கள் தற்போது புதுப்பிக்கப்படுகின்றன."
+            descriptionEn="Our archival custodians and contributors directory is currently being updated."
+            actionLabelTa="நூல்களை உலாவுக"
+            actionLabelEn="Browse Books"
+            actionHref="/books"
+            locale={locale}
+          />
+        )}
 
         {/* Join as Supporter Callout Banner (Peak-End Rule) */}
         <div className="bg-[#FBF9F4] dark:bg-zinc-900 rounded-3xl p-8 sm:p-12 border border-black/8 dark:border-white/10 text-center max-w-3xl mx-auto space-y-5 shadow-xs">

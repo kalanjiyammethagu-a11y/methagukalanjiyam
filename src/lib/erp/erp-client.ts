@@ -50,6 +50,7 @@ export class ERPNextClient {
       apiSecret: customConfig?.apiSecret || process.env.ERP_API_SECRET || "",
       company: customConfig?.company || process.env.ERP_COMPANY || "Methagu Kalanjiyam",
       defaultItemGroup: customConfig?.defaultItemGroup || process.env.ERP_DEFAULT_ITEM_GROUP || "Books",
+      defaultWarehouse: customConfig?.defaultWarehouse || process.env.ERP_WAREHOUSE || "",
       enabled: customConfig?.enabled ?? (Boolean(process.env.ERP_API_KEY && process.env.ERP_API_SECRET) && process.env.ERP_ENABLED !== "false"),
       autoSyncOrders: customConfig?.autoSyncOrders ?? (process.env.ERP_AUTO_SYNC_ORDERS !== "false"),
     };
@@ -424,6 +425,173 @@ export class ERPNextClient {
 
     const data = await res.json();
     return Array.isArray(data?.data) ? data.data : [];
+  }
+
+  /**
+   * Resolve the target ERPNext leaf Warehouse (configured ERP_WAREHOUSE or first non-group Warehouse).
+   */
+  public async resolveWarehouse(preferred?: string): Promise<string> {
+    const explicit = (preferred || this.config.defaultWarehouse || "").trim();
+    if (explicit) return explicit;
+
+    try {
+      const params = new URLSearchParams({
+        fields: JSON.stringify(["name", "warehouse_name", "is_group", "company"]),
+        filters: JSON.stringify([["is_group", "=", 0]]),
+        limit_page_length: "20",
+      });
+
+      const res = await fetch(`${this.config.url}/api/resource/Warehouse?${params.toString()}`, {
+        headers: {
+          Authorization: this.getAuthHeader(),
+          Accept: "application/json",
+        },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const warehouses: Array<{ name: string; warehouse_name?: string; company?: string }> =
+          Array.isArray(data?.data) ? data.data : [];
+        if (warehouses.length > 0) {
+          const companyMatch = warehouses.find(
+            (w) =>
+              w.company &&
+              w.company.toLowerCase() === this.config.company.toLowerCase() &&
+              (w.warehouse_name || w.name).toLowerCase().includes("store")
+          );
+          if (companyMatch?.name) return companyMatch.name;
+
+          const anyStore = warehouses.find((w) =>
+            (w.warehouse_name || w.name).toLowerCase().includes("store")
+          );
+          if (anyStore?.name) return anyStore.name;
+
+          if (warehouses[0]?.name) return warehouses[0].name;
+        }
+      }
+    } catch {
+      // Fallback to default ERPNext Stores naming convention
+    }
+
+    return "Stores - MK";
+  }
+
+  /**
+   * Create and submit a Stock Entry (`Material Receipt` or `Material Issue`) in ERPNext.
+   */
+  public async createStockEntry(params: {
+    type: "Material Receipt" | "Material Issue";
+    warehouse: string;
+    items: Array<{ item_code: string; qty: number; basic_rate?: number }>;
+    remarks?: string;
+  }): Promise<any> {
+    const validItems = params.items.filter((it) => it.item_code && it.qty > 0);
+    if (validItems.length === 0) {
+      throw new Error("No positive-quantity items provided for Stock Entry.");
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    const isReceipt = params.type === "Material Receipt";
+
+    const payload = {
+      doctype: "Stock Entry",
+      stock_entry_type: params.type,
+      company: this.config.company,
+      posting_date: today,
+      docstatus: 1,
+      remarks: params.remarks || `Website ${params.type}`,
+      items: validItems.map((it) => ({
+        item_code: it.item_code,
+        qty: it.qty,
+        basic_rate: it.basic_rate ?? 0,
+        ...(isReceipt
+          ? { t_warehouse: params.warehouse }
+          : { s_warehouse: params.warehouse }),
+      })),
+    };
+
+    const res = await fetch(`${this.config.url}/api/resource/Stock Entry`, {
+      method: "POST",
+      headers: {
+        Authorization: this.getAuthHeader(),
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Failed to submit ERP Stock Entry (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    return data.data;
+  }
+
+  /**
+   * Push website book stock levels to ERPNext via Stock Reconciliation,
+   * falling back to Material Receipt Stock Entry if Reconciliation is rejected.
+   */
+  public async pushStockReconciliation(params: {
+    warehouse: string;
+    items: Array<{ item_code: string; qty: number; valuation_rate: number }>;
+    remarks?: string;
+  }): Promise<{ method: "Stock Reconciliation" | "Material Receipt"; document: any }> {
+    if (params.items.length === 0) {
+      throw new Error("No items provided for ERP stock push.");
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    const reconPayload = {
+      doctype: "Stock Reconciliation",
+      company: this.config.company,
+      posting_date: today,
+      purpose: "Stock Reconciliation",
+      docstatus: 1,
+      remarks: params.remarks || "Website Catalog Stock Sync to ERPNext",
+      items: params.items.map((it) => ({
+        item_code: it.item_code,
+        warehouse: params.warehouse,
+        qty: Math.max(0, Math.floor(it.qty)),
+        valuation_rate: Math.max(0, Number(it.valuation_rate || 0)),
+      })),
+    };
+
+    const reconRes = await fetch(`${this.config.url}/api/resource/Stock Reconciliation`, {
+      method: "POST",
+      headers: {
+        Authorization: this.getAuthHeader(),
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(reconPayload),
+    });
+
+    if (reconRes.ok) {
+      const data = await reconRes.json();
+      return { method: "Stock Reconciliation", document: data.data };
+    }
+
+    const reconErr = await reconRes.text();
+    const positiveItems = params.items.filter((it) => Math.floor(it.qty) > 0);
+    if (positiveItems.length === 0) {
+      throw new Error(`ERP Stock Reconciliation failed (${reconRes.status}): ${reconErr}`);
+    }
+
+    // Fallback to Material Receipt Stock Entry for positive quantities
+    const entryDoc = await this.createStockEntry({
+      type: "Material Receipt",
+      warehouse: params.warehouse,
+      items: positiveItems.map((it) => ({
+        item_code: it.item_code,
+        qty: Math.floor(it.qty),
+        basic_rate: it.valuation_rate,
+      })),
+      remarks: params.remarks || "Website Catalog Opening Stock Material Receipt",
+    });
+
+    return { method: "Material Receipt", document: entryDoc };
   }
 }
 

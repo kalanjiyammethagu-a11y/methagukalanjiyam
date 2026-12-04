@@ -580,7 +580,10 @@ export default function CartPage() {
               : "Please sign in or create an account to complete your order."
           );
         }
-        throw new Error(data.error || "Order creation failed on server");
+        throw new Error(
+          data.error ||
+            (isTa ? "சேவையகத்தில் ஆர்டர் உருவாக்க முடியவில்லை." : "Order creation failed on server")
+        );
       }
 
       // Persist new address to user profile if opted in and not already saved

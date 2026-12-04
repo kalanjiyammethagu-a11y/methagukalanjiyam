@@ -269,6 +269,47 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
       message: `Order ${updated.orderNumber} successfully synced to ERP (Sales Order: ${updated.erpSalesOrderId}).`,
       details: { erpSalesOrderId: updated.erpSalesOrderId, erpCustomerId: updated.erpCustomerId },
     });
+
+    // Auto-decrease ERPNext Bin stock via Material Issue Stock Entry (idempotent per order)
+    if (
+      process.env.ERP_AUTO_DEDUCT_STOCK !== "false" &&
+      !updated.payload?.erpStockEntryId &&
+      salesOrderItems.length > 0
+    ) {
+      try {
+        const warehouse = await client.resolveWarehouse();
+        const stockEntry = await client.createStockEntry({
+          type: "Material Issue",
+          warehouse,
+          items: salesOrderItems.map((it) => ({
+            item_code: it.item_code,
+            qty: it.qty,
+            basic_rate: it.rate,
+          })),
+          remarks: `Auto Stock Decrease for Website Order ${updated.orderNumber} (${updated.erpSalesOrderId})`,
+        });
+        const entryId = stockEntry?.name || `SE-${updated.orderNumber}`;
+        updated.payload = {
+          ...(updated.payload || {}),
+          erpStockEntryId: entryId,
+          erpStockWarehouse: warehouse,
+        };
+        await logERPAudit({
+          action: "sync_item",
+          status: "success",
+          message: `Auto-decreased ERP stock for Order ${updated.orderNumber} in ${warehouse} (Stock Entry: ${entryId}).`,
+          details: { orderNumber: updated.orderNumber, warehouse, erpStockEntryId: entryId },
+        });
+      } catch (deductErr: any) {
+        console.warn(`ERP auto stock decrease notice for ${updated.orderNumber}:`, deductErr?.message);
+        await logERPAudit({
+          action: "sync_item",
+          status: "failed",
+          message: `Order ${updated.orderNumber} Sales Order synced, but ERP stock auto-decrease failed: ${deductErr?.message || String(deductErr)}`,
+          details: { orderNumber: updated.orderNumber, error: deductErr?.message || String(deductErr) },
+        });
+      }
+    }
   } catch (syncErr: any) {
     updated.status = "failed";
     updated.lastError = syncErr.message || String(syncErr);

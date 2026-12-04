@@ -96,7 +96,7 @@ export default async function HomePage() {
 
   try {
     const supabase = await createClient();
-    const [{ data: dbBooks }, { data: dbPosts }, { data: dbCategories }, liveAnnouncements] =
+    const [{ data: dbBooks }, { data: dbPosts }, { data: legacyBlogs }, { data: dbCategories }, liveAnnouncements] =
       await Promise.all([
         (supabase.from("books") as any)
           .select("*, categories(name_ta, name_en, slug)")
@@ -105,8 +105,11 @@ export default async function HomePage() {
           .order("sort_order", { ascending: true })
           .order("created_at", { ascending: false }),
         (supabase.from("blog_posts") as any)
-          .select("slug, cover_image_url, cover_image")
+          .select("slug, cover_image_url")
           .eq("status", "published"),
+        (supabase.from("blogs") as any)
+          .select("slug, cover_image")
+          .eq("is_published", true),
         (supabase.from("categories") as any)
           .select("id, slug, name_ta, name_en, description_ta, description_en, sort_order")
           .eq("is_active", true)
@@ -123,8 +126,12 @@ export default async function HomePage() {
         mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
       );
     }
-    if (Array.isArray(dbPosts)) {
-      blogPosts = dbPosts;
+    const mergedHomePosts = [
+      ...(Array.isArray(dbPosts) ? dbPosts : []),
+      ...(Array.isArray(legacyBlogs) ? legacyBlogs : []),
+    ];
+    if (mergedHomePosts.length > 0) {
+      blogPosts = mergedHomePosts;
     }
     if (Array.isArray(dbCategories) && dbCategories.length > 0) {
       const defaultsBySlug = new Map(defaultHomeCategories.map((c) => [c.slug, c]));

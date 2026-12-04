@@ -14,6 +14,7 @@ import {
   Terminal,
   Activity,
   X,
+  UploadCloud,
 } from "lucide-react";
 import { ERPHealthStatus, ERPSyncQueueItem, ERPAuditLogEntry } from "@/types/erp";
 
@@ -28,6 +29,7 @@ export default function AdminERPPage() {
   const [flushingQueue, setFlushingQueue] = React.useState(false);
   const [syncingBooks, setSyncingBooks] = React.useState(false);
   const [syncingStock, setSyncingStock] = React.useState(false);
+  const [pushingStock, setPushingStock] = React.useState(false);
   const [syncingOrderId, setSyncingOrderId] = React.useState<string | null>(null);
 
   const [activeTab, setActiveTab] = React.useState<"all" | "queued" | "synced" | "failed">("all");
@@ -174,6 +176,32 @@ export default function AdminERPPage() {
     }
   };
 
+  // Push website catalog stock -> ERPNext (Stock Reconciliation / Material Receipt)
+  const handlePushStock = async () => {
+    setPushingStock(true);
+    setNotification(null);
+    try {
+      const res = await fetch("/api/admin/erp/push-stock", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        setNotification({
+          type: "success",
+          msg: `Pushed ${data.pushedCount}/${data.totalBooks} books' stock to ERP (${data.warehouse}) via ${data.method}${data.documentName ? ` (${data.documentName})` : ""}.`,
+        });
+      } else {
+        setNotification({
+          type: data.isTunnelOffline ? "info" : "error",
+          msg: data.error || "Could not push website stock to ERPNext right now.",
+        });
+      }
+      await Promise.all([fetchStatus(), fetchQueue()]);
+    } catch (err: any) {
+      setNotification({ type: "error", msg: "Push stock to ERP failed: " + err.message });
+    } finally {
+      setPushingStock(false);
+    }
+  };
+
   // Single order retry
   const handleSyncSingleOrder = async (item: ERPSyncQueueItem) => {
     setSyncingOrderId(item.id);
@@ -250,12 +278,23 @@ export default function AdminERPPage() {
           <button
             type="button"
             onClick={handleFetchStock}
-            disabled={syncingStock}
+            disabled={syncingStock || pushingStock}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-[#0A6847] text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer min-h-[44px]"
             title="Fetch live Bin stock quantities from ERPNext and update catalog stock"
           >
             <Layers className={`h-4 w-4 text-[#0A6847] ${syncingStock ? "animate-spin" : ""}`} />
             <span>{syncingStock ? "Fetching Stock..." : "Fetch Stock from ERP"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePushStock}
+            disabled={pushingStock || syncingStock}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 text-indigo-800 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer min-h-[44px]"
+            title="Push all website book stock quantities into ERPNext via Stock Reconciliation / Material Receipt"
+          >
+            <UploadCloud className={`h-4 w-4 text-indigo-700 ${pushingStock ? "animate-bounce" : ""}`} />
+            <span>{pushingStock ? "Pushing Stock..." : "Push Stock to ERP"}</span>
           </button>
 
           <button

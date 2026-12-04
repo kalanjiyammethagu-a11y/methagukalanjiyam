@@ -118,17 +118,17 @@ function OrderConfirmationContent() {
         const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}${qs}`);
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.error || "Order not found");
+          throw new Error(data.error || (isTa ? "ஆர்டர் காணப்படவில்லை" : "Order not found"));
         }
         setOrder(data.order);
       } catch (err: any) {
-        setError(err.message || "Failed to load order receipt");
+        setError(err.message || (isTa ? "ஆர்டர் ரசீதைப் பெற முடியவில்லை" : "Failed to load order receipt"));
       } finally {
         setLoading(false);
         setVerifyingPhone(false);
       }
     },
-    [orderNumber, urlToken]
+    [orderNumber, urlToken, isTa]
   );
 
   React.useEffect(() => {
@@ -180,7 +180,7 @@ function OrderConfirmationContent() {
   if (error || !order) {
     return (
       <div className="min-h-screen py-20 px-4 max-w-lg mx-auto text-center space-y-4">
-        <div className="h-16 w-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+        <div className="h-16 w-16 rounded-full bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
           <AlertCircle className="h-8 w-8" />
         </div>
         <h1 className="text-xl font-bold text-neutral-900 dark:text-zinc-100 font-tamil">
@@ -189,12 +189,21 @@ function OrderConfirmationContent() {
         <p className="text-xs text-neutral-600 dark:text-zinc-300 font-tamil">
           {error || (isTa ? "கோரப்பட்ட ஆர்டர் எண் தவறானது அல்லது அகற்றப்பட்டுள்ளது." : "The requested order number could not be found.")}
         </p>
-        <Link
-          href="/books"
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0A6847] text-white text-xs font-bold font-tamil"
-        >
-          {isTa ? "நூல்களை உலாவுக" : "Browse Catalog"}
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => loadOrder()}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-zinc-900 text-neutral-900 dark:text-zinc-100 text-xs font-bold font-tamil hover:bg-neutral-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer min-h-[44px]"
+          >
+            {isTa ? "மீண்டும் முயற்சிக்க" : "Try Again"}
+          </button>
+          <Link
+            href="/books"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0A6847] text-white text-xs font-bold font-tamil hover:bg-[#085339] transition-colors min-h-[44px]"
+          >
+            {isTa ? "நூல்களை உலாவுக" : "Browse Catalog"}
+          </Link>
+        </div>
       </div>
     );
   }

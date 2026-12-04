@@ -279,6 +279,11 @@ export async function PATCH(req: NextRequest) {
       if (updates.status !== undefined) baseUpdates.status = updates.status;
       if (updates.isActive !== undefined || updates.is_active !== undefined) {
         baseUpdates.is_active = updates.isActive ?? updates.is_active;
+        if (updates.status === undefined) {
+          baseUpdates.status = baseUpdates.is_active ? "published" : "draft";
+        }
+      } else if (updates.status !== undefined) {
+        baseUpdates.is_active = updates.status === "published";
       }
 
       const fullUpdates: any = { ...baseUpdates };

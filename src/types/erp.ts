@@ -9,6 +9,7 @@ export interface ERPConfig {
   apiSecret: string;
   company: string;
   defaultItemGroup: string;
+  defaultWarehouse?: string;
   enabled: boolean;
   autoSyncOrders: boolean;
 }
@@ -93,6 +94,15 @@ export interface ERPStockSyncItem {
   previousStock: number;
   newStock: number;
   updated: boolean;
+}
+
+export interface ERPPushStockItem {
+  bookId: string;
+  title: string;
+  itemCode: string;
+  stock: number;
+  pushed: boolean;
+  error?: string;
 }
 
 

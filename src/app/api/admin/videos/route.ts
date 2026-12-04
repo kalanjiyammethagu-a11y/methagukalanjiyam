@@ -325,7 +325,14 @@ export async function PATCH(req: NextRequest) {
     if (updates.mime_type !== undefined) baseUpdates.mime_type = updates.mime_type;
     if (updates.sort_order !== undefined) baseUpdates.sort_order = updates.sort_order;
     if (updates.status !== undefined) baseUpdates.status = updates.status;
-    if (updates.is_active !== undefined) baseUpdates.is_active = updates.is_active;
+    if (updates.is_active !== undefined) {
+      baseUpdates.is_active = updates.is_active;
+      if (updates.status === undefined) {
+        baseUpdates.status = updates.is_active ? "published" : "draft";
+      }
+    } else if (updates.status !== undefined) {
+      baseUpdates.is_active = updates.status === "published";
+    }
 
     const fullUpdates: any = { ...baseUpdates };
     if (updates.title_en !== undefined) fullUpdates.title_en = updates.title_en;
