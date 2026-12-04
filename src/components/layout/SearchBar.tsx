@@ -181,7 +181,10 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
         className="relative w-full max-w-2xl bg-white dark:bg-[#1F1F23] rounded-2xl border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden z-10 max-h-[85dvh] flex flex-col"
       >
         {/* Search Input Bar */}
-        <form onSubmit={handleSearchSubmit} className="relative flex items-center px-4 border-b border-black/10 dark:border-white/10">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="relative flex items-center px-4 border-b border-black/10 dark:border-white/10 rounded-t-2xl focus-within:ring-2 focus-within:ring-inset focus-within:ring-[#0A6847]/45 dark:focus-within:ring-emerald-400/45 transition-shadow"
+        >
           <label htmlFor="search-dialog-input" className="sr-only">
             {isTa ? "நூல்களைத் தேடுக (Search books)" : "Search books"}
           </label>
@@ -198,7 +201,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                 : "Search book title, author, or keyword..."
             }
             aria-label={isTa ? "நூலின் பெயர் அல்லது ஆசிரியரைத் தேடுக" : "Search books or author"}
-            className={`w-full h-14 px-3 text-base text-[#111111] dark:text-zinc-100 placeholder:text-[#555555] dark:placeholder:text-zinc-400 bg-transparent focus:outline-none ${
+            className={`no-focus-outline w-full h-14 px-3 text-base text-[#111111] dark:text-zinc-100 placeholder:text-[#555555] dark:placeholder:text-zinc-400 bg-transparent focus:outline-none ${
               isTa ? "font-tamil" : "font-sans"
             }`}
           />
@@ -215,9 +218,14 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
               <X className="h-5 w-5" />
             </button>
           ) : (
-            <div className="flex items-center gap-1 text-xs text-[#555555] dark:text-zinc-400 font-mono px-2">
-              <span>ESC</span>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isTa ? "தேடல் பெட்டியை மூடுக" : "Close search dialog"}
+              className="text-xs text-[#555555] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-zinc-200 font-mono px-2.5 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              ESC
+            </button>
           )}
         </form>
 

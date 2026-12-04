@@ -264,6 +264,12 @@ html.dark {
   outline-offset: 2px !important;
 }
 
+/* Composite inputs whose parent container renders the focus ring */
+.no-focus-outline:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+}
+
 /* Archival Surface Containers */
 .glass-panel {
   background-color: var(--color-surface-card);
