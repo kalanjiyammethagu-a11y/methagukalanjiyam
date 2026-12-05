@@ -28,7 +28,7 @@ function isMissingSupporterColumnError(_error: unknown): boolean {
   );
 }
 
-function mapSupabaseSupporterRow(row: { id: string; name?: string; name_ta?: string; name_en?: string; role_title?: string; role_ta?: string; role_en?: string; location?: string; bio?: string; bio_ta?: string; bio_en?: string; photo_url?: string; image_url?: string; website_url?: string; sort_order?: number; is_active?: boolean; status?: string; tagline_en?: string; tagline_ta?: string; tagline?: string; description_en?: string; description_ta?: string; description?: string; photo_alt_en?: string; photo_alt_ta?: string; logo_or_photo_url?: string; avatar_url?: string; logo_or_photo_path?: string; created_at?: string }): AdminSupporter {
+function mapSupabaseSupporterRow(row: { id: string; name?: string; name_ta?: string; name_en?: string; role_title?: string; role_ta?: string; role_en?: string; location?: string; bio?: string; bio_ta?: string; bio_en?: string; photo_url?: string; image_url?: string; website_url?: string; facebook_url?: string; sort_order?: number; is_active?: boolean; status?: string; tagline_en?: string; tagline_ta?: string; tagline?: string; description_en?: string; description_ta?: string; description?: string; photo_alt_en?: string; photo_alt_ta?: string; logo_or_photo_url?: string; avatar_url?: string; logo_or_photo_path?: string; created_at?: string }): AdminSupporter {
   const namePair = resolveBilingualPair({
     en: row.name_en,
     ta: row.name_ta,
@@ -69,6 +69,7 @@ function mapSupabaseSupporterRow(row: { id: string; name?: string; name_ta?: str
     sort_order: row.sort_order ?? 0,
     status: (row.status === "draft" ? "draft" : row.status === "published" ? "published" : row.is_active ? "published" : "draft") as "draft" | "published",
     instagramUrl: row.website_url || undefined,
+    facebookUrl: row.facebook_url || undefined,
     whatsappUrl: undefined,
     isActive: Boolean(row.is_active ?? true),
     joinedAt: (row.created_at ? row.created_at.split("T")[0] : "") || "2024-01-01",

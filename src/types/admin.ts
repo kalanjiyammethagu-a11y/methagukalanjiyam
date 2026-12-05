@@ -144,6 +144,7 @@ export interface AdminSupporter {
   sort_order?: number;
   status?: "draft" | "published";
   instagramUrl?: string;
+  facebookUrl?: string;
   whatsappUrl?: string;
   isActive: boolean;
   joinedAt: string;

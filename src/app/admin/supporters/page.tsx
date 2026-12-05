@@ -8,6 +8,7 @@ import {
   Search,
   CheckCircle2,
   Instagram,
+  Facebook,
   MessageCircle,
   Calendar,
   Plus,
@@ -51,6 +52,7 @@ interface MemberFormData {
   logo_or_photo_url?: string;
   status: "draft" | "published";
   instagramUrl: string;
+  facebookUrl?: string;
   whatsappUrl: string;
   isActive: boolean;
   sort_order: number;
@@ -72,6 +74,7 @@ const initialFormData: MemberFormData = {
   logo_or_photo_url: "",
   status: "published",
   instagramUrl: "",
+  facebookUrl: "",
   whatsappUrl: "",
   isActive: true,
   sort_order: 0,
@@ -301,6 +304,7 @@ export default function AdminSupportersPage() {
       logo_or_photo_url: supporter.logo_or_photo_url || supporter.image,
       status: supporter.status || (supporter.isActive ? "published" : "draft"),
       instagramUrl: supporter.instagramUrl || "",
+      facebookUrl: supporter.facebookUrl || "",
       whatsappUrl: supporter.whatsappUrl || "",
       isActive: supporter.isActive,
       sort_order: supporter.sort_order ?? 0,
@@ -769,6 +773,17 @@ export default function AdminSupportersPage() {
                       <Instagram className="h-4 w-4" />
                     </a>
                   )}
+                  {s.facebookUrl && (
+                    <a
+                      href={s.facebookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 w-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px]"
+                      title="Open Facebook"
+                    >
+                      <Facebook className="h-4 w-4" />
+                    </a>
+                  )}
                   {s.whatsappUrl && (
                     <a
                       href={s.whatsappUrl}
@@ -977,6 +992,20 @@ export default function AdminSupportersPage() {
                         value={formData.instagramUrl}
                         onChange={(e) => setFormData({ ...formData, instagramUrl: e.target.value })}
                         placeholder="https://www.instagram.com/handle"
+                        className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[44px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Facebook URL</label>
+                    <div className="relative">
+                      <Facebook className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-600" />
+                      <input
+                        type="url"
+                        value={formData.facebookUrl || ""}
+                        onChange={(e) => setFormData({ ...formData, facebookUrl: e.target.value })}
+                        placeholder="https://www.facebook.com/handle"
                         className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/30 min-h-[44px]"
                       />
                     </div>
