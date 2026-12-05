@@ -20,10 +20,10 @@ import { ERPHealthStatus, ERPSyncQueueItem, ERPAuditLogEntry } from "@/types/erp
 
 export default function AdminERPPage() {
   const [health, setHealth] = React.useState<ERPHealthStatus | null>(null);
-  const [config, setConfig] = React.useState<any>(null);
+  const [config, setConfig] = React.useState<{ enabled?: boolean; autoSyncOrders?: boolean; erpUrl?: string; url?: string; apiKey?: string; apiSecretMasked?: string; company?: string; defaultItemGroup?: string; apiKeyConfigured?: boolean; apiSecretConfigured?: boolean } | null>(null);
   const [queueItems, setQueueItems] = React.useState<ERPSyncQueueItem[]>([]);
   const [auditLogs, setAuditLogs] = React.useState<ERPAuditLogEntry[]>([]);
-  const [stats, setStats] = React.useState<any>(null);
+  const [stats, setStats] = React.useState<{ total: number; pending: number; synced: number; failed: number; queuedOffline: number } | null>(null);
 
   const [testingConnection, setTestingConnection] = React.useState(false);
   const [flushingQueue, setFlushingQueue] = React.useState(false);
@@ -91,7 +91,8 @@ export default function AdminERPPage() {
         });
       }
       await fetchQueue();
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: "Test connection request failed: " + err.message });
     } finally {
       setTestingConnection(false);
@@ -117,7 +118,8 @@ export default function AdminERPPage() {
         });
       }
       await Promise.all([fetchStatus(), fetchQueue()]);
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: "Flush queue request failed: " + err.message });
     } finally {
       setFlushingQueue(false);
@@ -143,7 +145,8 @@ export default function AdminERPPage() {
         });
       }
       await Promise.all([fetchStatus(), fetchQueue()]);
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: "Catalog sync request failed: " + err.message });
     } finally {
       setSyncingBooks(false);
@@ -169,7 +172,8 @@ export default function AdminERPPage() {
         });
       }
       await Promise.all([fetchStatus(), fetchQueue()]);
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: "ERP stock fetch failed: " + err.message });
     } finally {
       setSyncingStock(false);
@@ -195,7 +199,8 @@ export default function AdminERPPage() {
         });
       }
       await Promise.all([fetchStatus(), fetchQueue()]);
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: "Push stock to ERP failed: " + err.message });
     } finally {
       setPushingStock(false);
@@ -221,7 +226,8 @@ export default function AdminERPPage() {
         });
       }
       await Promise.all([fetchStatus(), fetchQueue()]);
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       setNotification({ type: "error", msg: `Sync failed for order ${item.orderNumber}: ${err.message}` });
     } finally {
       setSyncingOrderId(null);

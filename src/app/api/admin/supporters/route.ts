@@ -14,7 +14,8 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 export const dynamic = "force-dynamic";
 
-function isMissingSupporterColumnError(error: any): boolean {
+function isMissingSupporterColumnError(_error: unknown): boolean {
+  const error = (_error ?? {}) as { code?: string; message?: string };
   const msg = String(error?.message || "");
   return (
     error?.code === "PGRST204" ||
@@ -26,7 +27,7 @@ function isMissingSupporterColumnError(error: any): boolean {
   );
 }
 
-function mapSupabaseSupporterRow(row: any): AdminSupporter {
+function mapSupabaseSupporterRow(row: { id: string; name?: string; name_ta?: string; name_en?: string; role_title?: string; role_ta?: string; role_en?: string; location?: string; bio?: string; bio_ta?: string; bio_en?: string; photo_url?: string; image_url?: string; website_url?: string; sort_order?: number; is_active?: boolean; status?: string; tagline_en?: string; tagline_ta?: string; tagline?: string; description_en?: string; description_ta?: string; description?: string; photo_alt_en?: string; photo_alt_ta?: string; logo_or_photo_url?: string; avatar_url?: string; logo_or_photo_path?: string; created_at?: string }): AdminSupporter {
   const namePair = resolveBilingualPair({
     en: row.name_en,
     ta: row.name_ta,
@@ -65,11 +66,11 @@ function mapSupabaseSupporterRow(row: any): AdminSupporter {
     tagline: row.tagline || undefined,
     description: row.description || undefined,
     sort_order: row.sort_order ?? 0,
-    status: row.status || (row.is_active ? "published" : "draft"),
+    status: (row.status === "draft" ? "draft" : row.status === "published" ? "published" : row.is_active ? "published" : "draft") as "draft" | "published",
     instagramUrl: row.website_url || undefined,
     whatsappUrl: undefined,
     isActive: Boolean(row.is_active ?? true),
-    joinedAt: row.created_at ? row.created_at.split("T")[0] : "2024-01-01",
+    joinedAt: (row.created_at ? row.created_at.split("T")[0] : "") || "2024-01-01",
   };
 }
 
@@ -81,7 +82,7 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data, error } = await (adminSupabase.from("supporters") as any)
+    const { data, error } = await adminSupabase.from("supporters")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ supporters: (data || []).map(mapSupabaseSupporterRow) });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/supporters error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -167,13 +168,13 @@ export async function POST(req: NextRequest) {
       photo_alt_ta: val.photo_alt_ta || null,
     };
 
-    let { data: createdRow, error: insertErr } = await (adminSupabase.from("supporters") as any)
+    let { data: createdRow, error: insertErr } = await adminSupabase.from("supporters")
       .insert(fullInsert)
       .select()
       .single();
 
     if (insertErr && isMissingSupporterColumnError(insertErr)) {
-      const retry = await (adminSupabase.from("supporters") as any)
+      const retry = await adminSupabase.from("supporters")
         .insert(baseInsert)
         .select()
         .single();
@@ -201,7 +202,7 @@ export async function POST(req: NextRequest) {
       { supporter: newSupporter, message: "Member created successfully" },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/supporters error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -230,7 +231,7 @@ export async function PATCH(req: NextRequest) {
 
       // Check if image is being replaced and clean up orphan file
       if (updates.logo_or_photo_path !== undefined) {
-        const { data: existing } = await (adminSupabase.from("supporters") as any)
+        const { data: existing } = await adminSupabase.from("supporters")
           .select("logo_or_photo_path")
           .eq("id", id)
           .single();
@@ -244,7 +245,7 @@ export async function PATCH(req: NextRequest) {
         }
       }
 
-      const baseUpdates: any = {
+      const baseUpdates: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
       };
       const nameEnVal = updates.name_en ?? updates.nameEn;
@@ -286,7 +287,7 @@ export async function PATCH(req: NextRequest) {
         baseUpdates.is_active = updates.status === "published";
       }
 
-      const fullUpdates: any = { ...baseUpdates };
+      const fullUpdates: Record<string, unknown> = { ...baseUpdates };
       if (nameEnVal !== undefined) fullUpdates.name_en = nameEnVal;
       if (nameTaVal !== undefined) fullUpdates.name_ta = nameTaVal;
       if (updates.tagline_en !== undefined) fullUpdates.tagline_en = updates.tagline_en;
@@ -296,14 +297,14 @@ export async function PATCH(req: NextRequest) {
       if (updates.photo_alt_en !== undefined) fullUpdates.photo_alt_en = updates.photo_alt_en;
       if (updates.photo_alt_ta !== undefined) fullUpdates.photo_alt_ta = updates.photo_alt_ta;
 
-      let { data: updatedRow, error: updError } = await (adminSupabase.from("supporters") as any)
+      let { data: updatedRow, error: updError } = await adminSupabase.from("supporters")
         .update(fullUpdates)
         .eq("id", id)
         .select()
         .maybeSingle();
 
       if (updError && isMissingSupporterColumnError(updError)) {
-        const retry = await (adminSupabase.from("supporters") as any)
+        const retry = await adminSupabase.from("supporters")
           .update(baseUpdates)
           .eq("id", id)
           .select()
@@ -327,13 +328,14 @@ export async function PATCH(req: NextRequest) {
         supporter: mapSupabaseSupporterRow(updatedRow),
         message: "Member updated successfully",
       });
-    } catch (dbErr: any) {
+    } catch (_dbErrRaw: unknown) {
+    const dbErr = (_dbErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       return NextResponse.json(
         { error: dbErr?.message || "Database error updating supporter." },
         { status: 500 }
       );
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/supporters error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -356,7 +358,7 @@ export async function DELETE(req: NextRequest) {
     // Try Supabase delete with image cleanup
     try {
       const adminSupabase = createAdminClient();
-      const { data: existing } = await (adminSupabase.from("supporters") as any)
+      const { data: existing } = await adminSupabase.from("supporters")
         .select("logo_or_photo_path")
         .eq("id", id)
         .single();
@@ -365,11 +367,12 @@ export async function DELETE(req: NextRequest) {
         await deleteAdminAsset("supporters", existing.logo_or_photo_path);
       }
 
-      const { error: delErr } = await (adminSupabase.from("supporters") as any).delete().eq("id", id);
+      const { error: delErr } = await adminSupabase.from("supporters").delete().eq("id", id);
       if (delErr) {
         return NextResponse.json({ error: delErr.message }, { status: 500 });
       }
-    } catch (dbErr: any) {
+    } catch (_dbErrRaw: unknown) {
+    const dbErr = (_dbErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       return NextResponse.json({ error: dbErr?.message || "Failed to delete supporter." }, { status: 500 });
     }
 
@@ -381,7 +384,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, message: "Member deleted successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/supporters error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -404,7 +407,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: existingRows, error: fetchErr } = await (adminSupabase.from("supporters") as any)
+    const { data: existingRows, error: fetchErr } = await adminSupabase.from("supporters")
       .select("id")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -413,7 +416,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: fetchErr.message || "Failed to load members" }, { status: 500 });
     }
 
-    const existingIds: string[] = (existingRows || []).map((r: any) => String(r.id));
+    const existingIds: string[] = (existingRows || []).map((r: { id: string }) => String(r.id));
     const existingSet = new Set(existingIds);
     const seen = new Set<string>();
     const finalOrder: string[] = [];
@@ -434,7 +437,7 @@ export async function PUT(req: NextRequest) {
     const nowIso = new Date().toISOString();
     const updateResults = await Promise.all(
       finalOrder.map((id, idx) =>
-        (adminSupabase.from("supporters") as any)
+        adminSupabase.from("supporters")
           .update({ sort_order: idx, updated_at: nowIso })
           .eq("id", id)
       )
@@ -448,7 +451,7 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const { data: refreshedRows, error: refreshErr } = await (adminSupabase.from("supporters") as any)
+    const { data: refreshedRows, error: refreshErr } = await adminSupabase.from("supporters")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -468,7 +471,7 @@ export async function PUT(req: NextRequest) {
       supporters: (refreshedRows || []).map(mapSupabaseSupporterRow),
       message: "Member roster order updated successfully",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PUT /api/admin/supporters error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

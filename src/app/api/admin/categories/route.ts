@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: categories, error } = await (adminSupabase.from("categories") as any)
+    const { data: categories, error } = await adminSupabase.from("categories")
       .select("*, books(count)")
       .order("sort_order", { ascending: true });
 
@@ -23,12 +23,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const formatted = (categories || []).map((cat: any) => ({
+    const formatted = (categories || []).map((cat: { id: string; slug: string; name_ta: string; name_en: string; description_ta?: string; description_en?: string; sort_order?: number; is_active?: boolean; book_count?: number; books?: Array<{ count?: number }> }) => ({
       ...cat,
       book_count: cat.books?.[0]?.count ?? cat.book_count ?? 0,
     }));
     return NextResponse.json({ categories: formatted });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       `cat-${Date.now()}`;
 
     const adminSupabase = createAdminClient();
-    const { data: newCat, error } = await (adminSupabase.from("categories") as any)
+    const { data: newCat, error } = await adminSupabase.from("categories")
       .insert({
         name_ta,
         name_en,
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     revalidatePath("/admin/books");
 
     return NextResponse.json({ category: { ...newCat, book_count: 0 }, message: "Category created successfully" }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -119,7 +119,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
@@ -132,7 +132,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.is_active !== undefined) payload.is_active = Boolean(updates.is_active);
 
     const adminSupabase = createAdminClient();
-    const { data: updatedCat, error } = await (adminSupabase.from("categories") as any)
+    const { data: updatedCat, error } = await adminSupabase.from("categories")
       .update(payload)
       .eq("id", id)
       .select()
@@ -154,7 +154,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/admin/books");
 
     return NextResponse.json({ category: updatedCat, message: "Category updated successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -179,7 +179,7 @@ export async function DELETE(req: NextRequest) {
 
     if (!permanent) {
       // Soft-delete: mark inactive so existing foreign keys are never broken
-      const { data, error } = await (adminSupabase.from("categories") as any)
+      const { data, error } = await adminSupabase.from("categories")
         .update({ is_active: false, updated_at: new Date().toISOString() })
         .eq("id", id)
         .select()
@@ -197,7 +197,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Hard delete: check if books reference this category first
-    const { count, error: countError } = await (adminSupabase.from("books") as any)
+    const { count, error: countError } = await adminSupabase.from("books")
       .select("id", { count: "exact", head: true })
       .eq("category_id", id);
 
@@ -212,7 +212,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const { error: delError } = await (adminSupabase.from("categories") as any)
+    const { error: delError } = await adminSupabase.from("categories")
       .delete()
       .eq("id", id);
 
@@ -225,7 +225,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/admin/books");
 
     return NextResponse.json({ message: "Category permanently deleted" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

@@ -35,8 +35,8 @@ export default function AdminAnalyticsPage() {
       .then((json: AnalyticsResponse) => {
         if (active) setData(json);
       })
-      .catch((err: any) => {
-        if (active) setErrorMsg(err?.message || "Failed to load analytics.");
+      .catch((err: unknown) => {
+        if (active) setErrorMsg(err instanceof Error ? err.message : "Failed to load analytics.");
       })
       .finally(() => {
         if (active) setLoading(false);

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const { data: profile } = await (supabase.from("profiles") as any)
+    const { data: profile } = await supabase.from("profiles")
       .select("role, full_name")
       .eq("id", user.id)
       .maybeSingle();
@@ -49,7 +49,8 @@ export async function GET(req: NextRequest) {
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
-  } catch (error: any) {
+  } catch (_errorRaw: unknown) {
+    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     return NextResponse.json(
       { authenticated: false, error: error.message },
       { status: 500, headers: NO_STORE_HEADERS }

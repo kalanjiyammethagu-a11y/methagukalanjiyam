@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 
 const SETTINGS_FALLBACK_KEY = "recent_announcements";
 
-function isMissingAnnouncementsTableError(error: any): boolean {
+function isMissingAnnouncementsTableError(_error: unknown): boolean {
+  const error = (_error ?? {}) as { code?: string; message?: string };
   const msg = String(error?.message || "");
   return (
     error?.code === "42P01" ||
@@ -23,21 +24,23 @@ function isMissingAnnouncementsTableError(error: any): boolean {
   );
 }
 
-async function readFallbackAnnouncements(adminSupabase: ReturnType<typeof createAdminClient>) {
-  const { data } = await (adminSupabase.from("site_settings") as any)
+type AnnouncementRow = { id?: string; sort_order?: number; [key: string]: unknown };
+
+async function readFallbackAnnouncements(adminSupabase: ReturnType<typeof createAdminClient>): Promise<AnnouncementRow[]> {
+  const { data } = await adminSupabase.from("site_settings")
     .select("value")
     .eq("key", SETTINGS_FALLBACK_KEY)
     .maybeSingle();
 
-  const items = Array.isArray(data?.value) ? data.value : DEFAULT_ANNOUNCEMENTS_RECORDS;
-  return [...items].sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const items = (Array.isArray(data?.value) ? data.value : DEFAULT_ANNOUNCEMENTS_RECORDS) as AnnouncementRow[];
+  return [...items].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 }
 
 async function writeFallbackAnnouncements(
   adminSupabase: ReturnType<typeof createAdminClient>,
-  items: any[]
+  items: AnnouncementRow[]
 ) {
-  const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+  const { error } = await adminSupabase.from("site_settings").upsert({
     key: SETTINGS_FALLBACK_KEY,
     value: items,
     updated_at: new Date().toISOString(),
@@ -53,7 +56,7 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data, error } = await (adminSupabase.from("announcements") as any)
+    const { data, error } = await adminSupabase.from("announcements")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -69,7 +72,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ announcements: data || [], storage: "table" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/announcements error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -115,7 +118,7 @@ export async function POST(req: NextRequest) {
     };
 
     const adminSupabase = createAdminClient();
-    const { data: created, error } = await (adminSupabase.from("announcements") as any)
+    const { data: created, error } = await adminSupabase.from("announcements")
       .insert(payload)
       .select()
       .single();
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ announcement: created, message: "Announcement created" }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/announcements error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -164,7 +167,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const { id, ...updates } = parsed.data;
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
@@ -191,7 +194,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.is_active !== undefined) payload.is_active = updates.is_active;
 
     const adminSupabase = createAdminClient();
-    const { data: updated, error } = await (adminSupabase.from("announcements") as any)
+    const { data: updated, error } = await adminSupabase.from("announcements")
       .update(payload)
       .eq("id", id)
       .select()
@@ -199,8 +202,8 @@ export async function PATCH(req: NextRequest) {
 
     if (error && isMissingAnnouncementsTableError(error)) {
       const existing = await readFallbackAnnouncements(adminSupabase);
-      const next = existing.map((item: any) => (item.id === id ? { ...item, ...payload } : item));
-      const matched = next.find((item: any) => item.id === id);
+      const next = existing.map((item) => (item.id === id ? { ...item, ...payload } : item));
+      const matched = next.find((item) => item.id === id);
       if (!matched) {
         return NextResponse.json({ error: "Announcement not found" }, { status: 404 });
       }
@@ -222,7 +225,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ announcement: updated, message: "Announcement updated" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/announcements error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -245,15 +248,15 @@ export async function PUT(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: existingRows, error: listErr } = await (adminSupabase.from("announcements") as any)
+    const { data: existingRows, error: listErr } = await adminSupabase.from("announcements")
       .select("id")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
 
     if (listErr && isMissingAnnouncementsTableError(listErr)) {
       const existing = await readFallbackAnnouncements(adminSupabase);
-      const byId = new Map(existing.map((a: any) => [a.id, a]));
-      const reordered: any[] = [];
+      const byId = new Map(existing.map((a) => [a.id, a]));
+      const reordered: AnnouncementRow[] = [];
       for (const id of parsed.data.orderedIds) {
         const item = byId.get(id);
         if (item) {
@@ -289,18 +292,18 @@ export async function PUT(req: NextRequest) {
     const nowIso = new Date().toISOString();
     const updates = await Promise.all(
       orderedIds.map((id, index) =>
-        (adminSupabase.from("announcements") as any)
+        adminSupabase.from("announcements")
           .update({ sort_order: index + 1, updated_at: nowIso })
           .eq("id", id)
       )
     );
 
-    const failed = updates.find((r: any) => r.error);
+    const failed = updates.find((r) => Boolean(r.error));
     if (failed?.error) {
       return NextResponse.json({ error: failed.error.message }, { status: 500 });
     }
 
-    const { data: refreshed } = await (adminSupabase.from("announcements") as any)
+    const { data: refreshed } = await adminSupabase.from("announcements")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -312,7 +315,7 @@ export async function PUT(req: NextRequest) {
       announcements: refreshed || [],
       message: "Announcement order updated",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PUT /api/admin/announcements error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -332,13 +335,13 @@ export async function DELETE(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { error } = await (adminSupabase.from("announcements") as any)
+    const { error } = await adminSupabase.from("announcements")
       .delete()
       .eq("id", id);
 
     if (error && isMissingAnnouncementsTableError(error)) {
       const existing = await readFallbackAnnouncements(adminSupabase);
-      const next = existing.filter((item: any) => item.id !== id);
+      const next = existing.filter((item) => item.id !== id);
       const writeErr = await writeFallbackAnnouncements(adminSupabase, next);
       if (writeErr) {
         return NextResponse.json({ error: writeErr.message }, { status: 500 });
@@ -357,7 +360,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ message: "Announcement deleted" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/announcements error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

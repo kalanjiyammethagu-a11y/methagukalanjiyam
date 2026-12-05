@@ -94,13 +94,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (!isPlaceholderDb) {
       const supabase = await createClient();
       const [{ data: dbBooks }, { data: dbPosts }, { data: legacyBlogs }] = await Promise.all([
-        (supabase.from("books") as any)
+        supabase.from("books")
           .select("slug, updated_at, cover_front, cover_image_url")
           .eq("status", "published"),
-        (supabase.from("blog_posts") as any)
+        supabase.from("blog_posts")
           .select("slug, published_at, updated_at")
           .eq("status", "published"),
-        (supabase.from("blogs") as any)
+        supabase.from("blogs")
           .select("slug, published_at, updated_at")
           .eq("is_published", true),
       ]);

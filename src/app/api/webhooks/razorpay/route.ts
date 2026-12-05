@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     // 4. Derive unique event ID for idempotency deduplication
     const eventId =
       req.headers.get("x-razorpay-event-id") ||
-      (payload as any).id ||
+      (payload as unknown as { id?: string }).id ||
       `${payload.event}_${payload.payload?.payment?.entity?.id || payload.payload?.order?.entity?.id || "evt"}_${payload.created_at}`;
 
     const isPlaceholderDb =
@@ -74,8 +74,8 @@ export async function POST(req: NextRequest) {
 
     // 5. Claim unique event row BEFORE mutating orders (atomic idempotency lock against concurrent retries)
     let eventClaimed = false;
-    const { data: existingEvent, error: checkError } = await (adminSupabase
-      .from("razorpay_events") as any)
+    const { data: existingEvent, error: checkError } = await adminSupabase
+      .from("razorpay_events")
       .select("id, event_id")
       .eq("event_id", eventId)
       .maybeSingle();
@@ -99,12 +99,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { error: claimError } = await (adminSupabase
-      .from("razorpay_events") as any)
+    const { error: claimError } = await adminSupabase
+      .from("razorpay_events")
       .insert({
         event_id: eventId,
         event_type: payload.event,
-        payload: payload as any,
+        payload: payload as unknown as Record<string, unknown>,
         processed_at: new Date().toISOString(),
       });
 
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
     const releaseClaimForRetry = async () => {
       if (!eventClaimed) return;
       try {
-        await (adminSupabase.from("razorpay_events") as any)
+        await adminSupabase.from("razorpay_events")
           .delete()
           .eq("event_id", eventId);
       } catch {
@@ -145,8 +145,8 @@ export async function POST(req: NextRequest) {
       case "payment.captured": {
         const payment = data.payment?.entity;
         if (payment && payment.order_id) {
-          const { data: order } = await (adminSupabase
-            .from("orders") as any)
+          const { data: order } = await adminSupabase
+            .from("orders")
             .select("id, order_number, status, payment_status, total_amount, shipping_address, guest_phone, guest_email, order_items (*)")
             .eq("razorpay_order_id", payment.order_id)
             .maybeSingle();
@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
 
           const expectedPaise = Math.round(Number(order.total_amount) * 100);
           if (!Number.isFinite(payment.amount) || payment.amount < expectedPaise) {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_payment_amount_mismatch",
               resource_type: "orders",
               resource_id: order.id,
@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
           }
 
           if (order.status === "cancelled" || order.status === "refunded") {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_paid_on_terminal_order",
               resource_type: "orders",
               resource_id: order.id,
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
             break;
           }
 
-          const { data: paidUpdated } = await (adminSupabase.from("orders") as any)
+          const { data: paidUpdated } = await adminSupabase.from("orders")
             .update({
               payment_status: "paid",
               status: order.status === "pending" ? "confirmed" : order.status,
@@ -212,7 +212,7 @@ export async function POST(req: NextRequest) {
             .select("id");
 
           if (paidUpdated && paidUpdated.length > 0) {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_payment_captured",
               resource_type: "orders",
               resource_id: order.id,
@@ -236,7 +236,7 @@ export async function POST(req: NextRequest) {
                 customerEmail: order.guest_email,
                 shippingAddress: order.shipping_address,
                 totalAmount: order.total_amount || (payment.amount ? payment.amount / 100 : 0),
-                items: (order.order_items || []).map((it: any) => ({
+                items: (order.order_items || []).map((it: { item_code?: string; book_id?: string; title: string; price: number; quantity: number }) => ({
                   book_id: it.book_id,
                   title: it.title,
                   price: it.price,
@@ -255,7 +255,7 @@ export async function POST(req: NextRequest) {
         const payment = data.payment?.entity;
         if (payment && payment.order_id) {
           // Guard: Never downgrade an already paid/confirmed order on late/out-of-order failure webhook
-          const { data: updatedOrders } = await (adminSupabase.from("orders") as any)
+          const { data: updatedOrders } = await adminSupabase.from("orders")
             .update({
               payment_status: "failed",
               updated_at: new Date().toISOString(),
@@ -265,7 +265,7 @@ export async function POST(req: NextRequest) {
             .select("id");
 
           if (updatedOrders && updatedOrders.length > 0) {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_payment_failed",
               resource_type: "orders",
               resource_id: payment.order_id,
@@ -292,8 +292,8 @@ export async function POST(req: NextRequest) {
         const paymentId = refund?.payment_id || payment?.id;
 
         if (paymentId) {
-          const { data: order } = await (adminSupabase
-            .from("orders") as any)
+          const { data: order } = await adminSupabase
+            .from("orders")
             .select("id, total_amount, payment_status")
             .eq("razorpay_payment_id", paymentId)
             .maybeSingle();
@@ -304,14 +304,14 @@ export async function POST(req: NextRequest) {
             const isFullRefund = refundAmountPaise >= orderTotalPaise;
             const newStatus = isFullRefund ? "refunded" : "partially_refunded";
 
-            await (adminSupabase.from("orders") as any)
+            await adminSupabase.from("orders")
               .update({
                 payment_status: newStatus,
                 updated_at: new Date().toISOString(),
               })
               .eq("id", order.id);
 
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_refund_processed",
               resource_type: "orders",
               resource_id: order.id,
@@ -331,8 +331,8 @@ export async function POST(req: NextRequest) {
       case "order.paid": {
         const orderEntity = data.order?.entity;
         if (orderEntity && orderEntity.id) {
-          const { data: order } = await (adminSupabase
-            .from("orders") as any)
+          const { data: order } = await adminSupabase
+            .from("orders")
             .select("id, status, payment_status, total_amount")
             .eq("razorpay_order_id", orderEntity.id)
             .maybeSingle();
@@ -349,9 +349,10 @@ export async function POST(req: NextRequest) {
           }
 
           const expectedPaise = Math.round(Number(order.total_amount) * 100);
-          const paidPaise = Number((orderEntity as any).amount_paid ?? (orderEntity as any).amount ?? 0);
+          const oe = (orderEntity ?? {}) as { amount_paid?: number; amount?: number };
+          const paidPaise = Number(oe.amount_paid ?? oe.amount ?? 0);
           if (!Number.isFinite(paidPaise) || paidPaise < expectedPaise) {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_order_paid_amount_mismatch",
               resource_type: "orders",
               resource_id: order.id,
@@ -369,7 +370,7 @@ export async function POST(req: NextRequest) {
           }
 
           if (order.status === "cancelled" || order.status === "refunded") {
-            await (adminSupabase.from("audit_logs") as any).insert({
+            await adminSupabase.from("audit_logs").insert({
               action: "webhook_order_paid_on_terminal_order",
               resource_type: "orders",
               resource_id: order.id,
@@ -383,7 +384,7 @@ export async function POST(req: NextRequest) {
             break;
           }
 
-          await (adminSupabase.from("orders") as any)
+          await adminSupabase.from("orders")
             .update({
               payment_status: "paid",
               status: order.status === "pending" ? "confirmed" : order.status,
@@ -409,7 +410,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("API /api/webhooks/razorpay exception:", error);
     return NextResponse.json(
       { error: "Webhook processing error" },

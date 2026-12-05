@@ -16,18 +16,18 @@ export async function GET(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     const [ordersRes, booksRes, articlesCountRes, auditRes] = await Promise.all([
-      (adminSupabase.from("orders") as any)
+      adminSupabase.from("orders")
         .select(
           "id, order_number, total_amount, status, payment_status, created_at, order_items (book_id, title, price, quantity, line_total)"
         )
         .order("created_at", { ascending: false }),
-      (adminSupabase.from("books") as any)
+      adminSupabase.from("books")
         .select("id, title, slug, price, stock, cover_image_url, cover_front, cover_is_front, status, sort_order")
         .order("sort_order", { ascending: true }),
-      (adminSupabase.from("blog_posts") as any)
+      adminSupabase.from("blog_posts")
         .select("id", { count: "exact", head: true })
         .eq("status", "published"),
-      (adminSupabase.from("audit_logs") as any)
+      adminSupabase.from("audit_logs")
         .select("id, action, resource_type, resource_id, metadata, created_at")
         .order("created_at", { ascending: false })
         .limit(10),
@@ -40,8 +40,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: booksRes.error.message }, { status: 500 });
     }
 
-    const orders: any[] = ordersRes.data || [];
-    const books: any[] = booksRes.data || [];
+    const orders: Array<{ id: string; order_number: string; status: string; payment_status: string; total_amount: number; created_at: string; shipping_address?: { full_name?: string } | null; order_items?: Array<{ book_id: string; title: string; price?: number; quantity?: number; line_total?: number }> }> = ordersRes.data || [];
+    const books: Array<{ id: string; slug?: string; title?: string; title_en?: string; title_ta?: string; stock: number; price?: number }> = booksRes.data || [];
 
     const activeOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned");
     const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
     const revenueData = Array.from(monthBuckets.values());
 
     // Top sellers aggregated from real order_items
-    const bookMap = new Map<string, any>();
+    const bookMap = new Map<string, { id: string; slug?: string; title?: string; title_en?: string; title_ta?: string; stock: number; price?: number }>();
     for (const b of books) bookMap.set(b.id, b);
 
     const salesByBook = new Map<string, { id: string; title: string; image: string; salesCount: number; revenue: number }>();
@@ -165,7 +165,8 @@ export async function GET(req: NextRequest) {
       lowStockBooks,
       recentActivities: recentActivities.slice(0, 8),
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/dashboard error:", err);
     return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
   }

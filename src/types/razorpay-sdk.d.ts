@@ -42,9 +42,9 @@ declare module "razorpay" {
   }
 
   export interface PaymentsInstance {
-    fetch(paymentId: string): Promise<any>;
-    capture(paymentId: string, amount: number, currency: string): Promise<any>;
-    refund(paymentId: string, params?: Record<string, unknown>): Promise<any>;
+    fetch(paymentId: string): Promise<Record<string, unknown>>;
+    capture(paymentId: string, amount: number, currency: string): Promise<Record<string, unknown>>;
+    refund(paymentId: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   }
 
   export default class Razorpay {

@@ -58,7 +58,7 @@ export function CookieConsentBanner() {
       role="dialog"
       aria-live="polite"
       aria-label={isTa ? "குக்கீ ஒப்புதல் அறிவிப்பு" : "Cookie Consent"}
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 left-3 right-3 sm:left-5 sm:right-auto sm:max-w-md z-[150] rounded-2xl border border-black/10 dark:border-white/15 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl shadow-2xl p-4 sm:p-5 space-y-3"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 left-2.5 right-2.5 sm:left-5 sm:right-auto sm:max-w-md z-[150] max-h-[100dvh] overflow-y-auto rounded-2xl border border-black/10 dark:border-white/15 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl shadow-2xl p-3 sm:p-5 space-y-2 sm:space-y-3"
     >
       <div className="flex items-start gap-3">
         <div className="h-9 w-9 rounded-xl bg-[#0A6847]/10 dark:bg-emerald-500/20 text-[#0A6847] dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -99,18 +99,18 @@ export function CookieConsentBanner() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
         <button
           type="button"
           onClick={() => handleChoice("essential")}
-          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-black/15 dark:border-white/20 text-xs font-bold text-[#333333] dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer font-tamil"
+          className="min-h-[44px] px-3 py-1.5 rounded-xl border border-black/15 dark:border-white/20 text-xs font-bold text-[#333333] dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer font-tamil"
         >
           {isTa ? "அத்தியாவசியமானவை மட்டும்" : "Essential Only"}
         </button>
         <button
           type="button"
           onClick={() => handleChoice("all")}
-          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0A6847] hover:bg-[#085237] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer font-tamil"
+          className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#0A6847] hover:bg-[#085237] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer font-tamil"
         >
           {isTa ? "அனைத்தையும் ஏற்கிறேன்" : "Accept All"}
         </button>

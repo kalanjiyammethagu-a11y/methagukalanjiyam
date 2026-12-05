@@ -226,8 +226,8 @@ describe("Audit Remediation & Edge Regression Suite", () => {
         const matched = orders.filter((o) => {
           for (const [k, v] of url.searchParams.entries()) {
             if (k === "select") continue;
-            if (v.startsWith("eq.") && String((o as any)[k]) !== v.slice(3)) return false;
-            if (v.startsWith("neq.") && String((o as any)[k]) === v.slice(4)) return false;
+            if (v.startsWith("eq.") && String((o as Record<string, unknown>)[k]) !== v.slice(3)) return false;
+            if (v.startsWith("neq.") && String((o as Record<string, unknown>)[k]) === v.slice(4)) return false;
           }
           return true;
         });

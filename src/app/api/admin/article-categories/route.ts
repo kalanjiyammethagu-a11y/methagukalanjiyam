@@ -34,7 +34,7 @@ async function saveCategories(
   categories: ManagedBlogCategory[]
 ) {
   const ordered = [...categories].sort((a, b) => a.sort_order - b.sort_order);
-  const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+  const { error } = await adminSupabase.from("site_settings").upsert({
     key: BLOG_CATEGORIES_SETTINGS_KEY,
     value: ordered,
     updated_at: new Date().toISOString(),
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     const adminSupabase = createAdminClient();
     const categories = await fetchBlogCategories(adminSupabase);
     return NextResponse.json({ categories });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/article-categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     revalidatePath("/admin/articles");
 
     return NextResponse.json({ category: newCat, categories: nextList }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/article-categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -163,7 +163,7 @@ export async function PATCH(req: NextRequest) {
 
     // Keep matching blog_posts synchronized when a category name changes
     if (updatedCat.name_en !== prevCat.name_en || updatedCat.name_ta !== prevCat.name_ta) {
-      await (adminSupabase.from("blog_posts") as any)
+      await adminSupabase.from("blog_posts")
         .update({
           category_en: updatedCat.name_en,
           category_ta: updatedCat.name_ta,
@@ -176,7 +176,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/admin/articles");
 
     return NextResponse.json({ category: updatedCat, categories: nextList });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/article-categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -219,7 +219,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/admin/articles");
 
     return NextResponse.json({ success: true, categories: nextList });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/article-categories error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

@@ -39,7 +39,8 @@ export async function GET(req: NextRequest) {
     ]);
 
     return NextResponse.json({ items, auditLogs, stats });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/erp/queue error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -69,7 +70,8 @@ export async function POST(req: NextRequest) {
       items,
       stats,
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/queue error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

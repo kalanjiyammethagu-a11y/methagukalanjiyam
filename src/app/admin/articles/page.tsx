@@ -82,7 +82,7 @@ interface ArticleItem {
 
 const DEFAULT_COVER = getSupabaseStorageUrl("blog", "thalapathi-vinayagam-banner.webp");
 
-function mapSupabaseBlog(b: any): ArticleItem {
+function mapSupabaseBlog(b: { id: string; slug: string; title?: string; title_ta?: string; title_en?: string; excerpt?: string; excerpt_ta?: string; excerpt_en?: string; body?: string; body_ta?: string; body_en?: string; content?: string | { body?: string; body_en?: string; body_ta?: string }; cover_image_url?: string; cover_image?: string; cover_alt_ta?: string; cover_alt_en?: string; category_ta?: string; category_en?: string; post_type?: string; status?: string; is_published?: boolean; is_featured?: boolean; published_at?: string; created_at?: string; updated_at?: string; seo_title?: string; meta_title?: string; seo_description?: string; meta_description?: string; author?: string; author_ta?: string; author_en?: string; reading_time_mins?: number; profiles?: { full_name?: string } | null; keywords?: string[]; seo_title_en?: string; seo_title_ta?: string; seo_description_en?: string; seo_description_ta?: string; view_count?: number; cover_image_path?: string; sort_order?: number }): ArticleItem {
   const rawBody =
     typeof b.body === "string"
       ? b.body
@@ -130,15 +130,15 @@ function mapSupabaseBlog(b: any): ArticleItem {
     bodyEn: bodyPair.en || "",
     bodyTa: bodyPair.ta || "",
     category: resolveArticleCategoryPair(
-      b.category_en || (Array.isArray(b.keywords) && b.keywords[0]),
+      b.category_en || (Array.isArray(b.keywords) ? b.keywords[0] : undefined),
       b.category_ta
     ).en,
     categoryEn: resolveArticleCategoryPair(
-      b.category_en || (Array.isArray(b.keywords) && b.keywords[0]),
+      b.category_en || (Array.isArray(b.keywords) ? b.keywords[0] : undefined),
       b.category_ta
     ).en,
     categoryTa: resolveArticleCategoryPair(
-      b.category_en || (Array.isArray(b.keywords) && b.keywords[0]),
+      b.category_en || (Array.isArray(b.keywords) ? b.keywords[0] : undefined),
       b.category_ta
     ).ta,
     author: authorPair.ta || authorPair.en || "Methagu Kalanjiyam",
@@ -152,7 +152,7 @@ function mapSupabaseBlog(b: any): ArticleItem {
     coverAltTa: b.cover_alt_ta || "",
     status: resolvedStatus,
     readingTimeMinutes: b.reading_time_mins || 5,
-    publishedAt: b.published_at ? b.published_at.split("T")[0] : "",
+    publishedAt: (b.published_at ? b.published_at.split("T")[0] : "") || "",
     viewCount: b.view_count || 0,
     coverImage: resolveBlogCoverUrl(b.cover_image_url || b.cover_image || DEFAULT_COVER),
     coverImagePath: b.cover_image_path || "",

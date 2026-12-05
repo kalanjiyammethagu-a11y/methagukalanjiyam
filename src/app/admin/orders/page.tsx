@@ -48,7 +48,7 @@ import {
   type ShipmentStatus,
 } from "@/lib/tracking";
 
-function mapSupabaseOrder(o: any): AdminOrder {
+function mapSupabaseOrder(o: Record<string, unknown> & { id: string; order_number: string; customer_name?: string; shipping_address?: { full_name?: string; phone?: string; house_name?: string; street?: string; landmark?: string; city?: string; state?: string; pincode?: string }; guest_phone?: string; guest_email?: string; subtotal?: number; shipping_fee?: number; total_amount?: number; status?: string; payment_status?: string; courier?: string; courier_name?: string; tracking_number?: string; tracking_id?: string; shipment_status?: string; tracking_url?: string; shipped_at?: string; dispatched_at?: string; delivered_at?: string; estimated_delivery_date?: string; customer_notes?: string; customer_note_en?: string; customer_note_ta?: string; internal_note?: string; admin_notes?: string; created_at?: string; order_items?: Array<{ id?: string; book_id?: string; title?: string; quantity?: number; price?: number }> }): AdminOrder {
   const addr = o.shipping_address || {};
   const trackingId = (o.tracking_id || o.tracking_number || "").trim() || undefined;
   const courierName = o.courier_name || mapLegacyCourierToName(o.courier) || ST_COURIER_DEFAULT_NAME;
@@ -62,11 +62,11 @@ function mapSupabaseOrder(o: any): AdminOrder {
     customerPhone: addr.phone || o.guest_phone || "",
     customerCity: addr.city || "Tamil Nadu",
     customerState: addr.state || "Tamil Nadu",
-    items: (o.order_items || []).map((oi: any) => ({
-      bookId: oi.book_id || oi.id,
-      title: oi.title,
-      titleEn: oi.title,
-      quantity: oi.quantity,
+    items: (o.order_items || []).map((oi) => ({
+      bookId: String(oi.book_id || oi.id || ""),
+      title: oi.title || "",
+      titleEn: oi.title || "",
+      quantity: Number(oi.quantity || 1),
       price: Number(oi.price),
     })),
     subtotal: Number(o.subtotal || 0),
@@ -88,7 +88,7 @@ function mapSupabaseOrder(o: any): AdminOrder {
     shipmentEvents: Array.isArray(o.order_shipment_events) ? o.order_shipment_events : [],
     notes: o.customer_notes || o.admin_notes || undefined,
     createdAt: o.created_at || new Date().toISOString(),
-    updatedAt: o.updated_at || new Date().toISOString(),
+    updatedAt: String(o.updated_at || new Date().toISOString()),
   };
 }
 
@@ -301,7 +301,7 @@ function AdminOrdersContent() {
       }
 
       const apiWarnings: string[] = Array.isArray(data.warnings)
-        ? data.warnings.map((w: any) => String(w.message))
+        ? data.warnings.map((w: { message?: unknown }) => String(w.message))
         : [];
       setSaveWarnings(apiWarnings);
 
@@ -383,7 +383,7 @@ function AdminOrdersContent() {
       }
       if (Array.isArray(data.orders)) {
         const mappedById = new Map<string, AdminOrder>(
-          data.orders.map((raw: any) => {
+          data.orders.map((raw: Parameters<typeof mapSupabaseOrder>[0]) => {
             const m = mapSupabaseOrder(raw);
             return [m.id, m];
           })

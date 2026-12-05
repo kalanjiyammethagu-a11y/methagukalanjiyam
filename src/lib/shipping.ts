@@ -47,7 +47,7 @@ export async function getStorePublicSettings(): Promise<{
     }
 
     const adminSupabase = createAdminClient();
-    const { data: rows, error } = await (adminSupabase.from("site_settings") as any)
+    const { data: rows, error } = await adminSupabase.from("site_settings")
       .select("key, value")
       .in("key", ["shipping", "general"]);
 
@@ -58,13 +58,13 @@ export async function getStorePublicSettings(): Promise<{
       };
     }
 
-    const map: Record<string, any> = {};
+    const map: Record<string, unknown> = {};
     for (const r of rows) {
       if (r?.key && r?.value) map[r.key] = r.value;
     }
 
-    const rawShipping = map.shipping || {};
-    const rawGeneral = map.general || {};
+    const rawShipping = (map.shipping || {}) as Record<string, unknown>;
+    const rawGeneral = (map.general || {}) as Record<string, unknown>;
 
     return {
       shipping: {
@@ -85,23 +85,23 @@ export async function getStorePublicSettings(): Promise<{
           DEFAULT_SHIPPING_CONFIG.free_shipping_threshold
         ),
         deliverable_pincodes_note:
-          rawShipping.deliverable_pincodes_note || DEFAULT_SHIPPING_CONFIG.deliverable_pincodes_note,
+          String(rawShipping.deliverable_pincodes_note || DEFAULT_SHIPPING_CONFIG.deliverable_pincodes_note),
         deliverable_pincodes_note_ta:
-          rawShipping.deliverable_pincodes_note_ta ||
-          DEFAULT_SHIPPING_CONFIG.deliverable_pincodes_note_ta,
+          String(rawShipping.deliverable_pincodes_note_ta ||
+          DEFAULT_SHIPPING_CONFIG.deliverable_pincodes_note_ta),
       },
       general: {
-        site_name_ta: rawGeneral.site_name_ta || DEFAULT_PUBLIC_GENERAL_CONFIG.site_name_ta,
-        site_name_en: rawGeneral.site_name_en || DEFAULT_PUBLIC_GENERAL_CONFIG.site_name_en,
-        contact_phone: rawGeneral.contact_phone || DEFAULT_PUBLIC_GENERAL_CONFIG.contact_phone,
-        alt_phone: rawGeneral.alt_phone || DEFAULT_PUBLIC_GENERAL_CONFIG.alt_phone,
-        support_email: rawGeneral.support_email || DEFAULT_PUBLIC_GENERAL_CONFIG.support_email,
+        site_name_ta: String(rawGeneral.site_name_ta || DEFAULT_PUBLIC_GENERAL_CONFIG.site_name_ta),
+        site_name_en: String(rawGeneral.site_name_en || DEFAULT_PUBLIC_GENERAL_CONFIG.site_name_en),
+        contact_phone: String(rawGeneral.contact_phone || DEFAULT_PUBLIC_GENERAL_CONFIG.contact_phone),
+        alt_phone: String(rawGeneral.alt_phone || DEFAULT_PUBLIC_GENERAL_CONFIG.alt_phone),
+        support_email: String(rawGeneral.support_email || DEFAULT_PUBLIC_GENERAL_CONFIG.support_email),
         whatsapp_number:
           String(rawGeneral.whatsapp_number || DEFAULT_PUBLIC_GENERAL_CONFIG.whatsapp_number).replace(
             /\D/g,
             ""
           ) || WHATSAPP_NUMBER,
-        udyam_id: rawGeneral.udyam_id || DEFAULT_PUBLIC_GENERAL_CONFIG.udyam_id,
+        udyam_id: String(rawGeneral.udyam_id || DEFAULT_PUBLIC_GENERAL_CONFIG.udyam_id),
       },
     };
   } catch {

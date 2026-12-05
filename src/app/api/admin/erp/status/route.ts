@@ -34,7 +34,8 @@ export async function GET(req: NextRequest) {
         autoSyncOrders: config.autoSyncOrders,
       },
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/erp/status error:", err);
     return NextResponse.json({ error: "Failed to query ERP status: " + err.message }, { status: 500 });
   }

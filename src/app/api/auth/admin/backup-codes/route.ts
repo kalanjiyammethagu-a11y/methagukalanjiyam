@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
 
     const remainingCount = await getAdminBackupCodesCount(auth.userId);
     return NextResponse.json({ remainingCount }, { status: 200, headers: NO_STORE_HEADERS });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/auth/admin/backup-codes error:", err?.message);
     return NextResponse.json(
       { error: "Failed to check backup codes status" },
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/auth/admin/backup-codes error:", err?.message);
     return NextResponse.json(
       { error: "Failed to generate backup recovery codes" },

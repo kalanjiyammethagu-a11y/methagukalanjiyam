@@ -121,7 +121,8 @@ function OrderConfirmationContent() {
           throw new Error(data.error || (isTa ? "ஆர்டர் காணப்படவில்லை" : "Order not found"));
         }
         setOrder(data.order);
-      } catch (err: any) {
+      } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
         setError(err.message || (isTa ? "ஆர்டர் ரசீதைப் பெற முடியவில்லை" : "Failed to load order receipt"));
       } finally {
         setLoading(false);

@@ -209,6 +209,7 @@ export function BlogCatalogClient({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label={isTa ? "பதிவுகளைத் தேடுக" : "Search articles"}
                 placeholder={isTa ? "பதிவுகளைத் தேடுக (Search articles)..." : "Search articles..."}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-zinc-900/90 text-base sm:text-sm font-tamil text-[#111111] dark:text-zinc-100 placeholder:text-[#555555] dark:placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/40 focus:border-[#0A6847] transition-all min-h-[44px]"
               />

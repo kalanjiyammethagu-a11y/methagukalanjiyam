@@ -36,7 +36,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !Array.isArray(data?.books) || data.books.length === 0) return;
-        const mapped: BookItem[] = data.books.map((b: any) => {
+        const mapped: BookItem[] = data.books.map((b: import("@/lib/book-mappers").DbBookRow) => {
           const staticMatch = allBooks.find((sb) => sb.slug === b.slug);
           const cover = resolveBookFrontCover(b, staticMatch?.image);
           const titlePair = resolveBilingualPair({

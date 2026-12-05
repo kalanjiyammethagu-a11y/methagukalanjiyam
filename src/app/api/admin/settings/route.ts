@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: settingsRows, error } = await (adminSupabase.from("site_settings") as any)
+    const { data: settingsRows, error } = await adminSupabase.from("site_settings")
       .select("key, value, updated_at");
 
     if (error) {
@@ -22,8 +22,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const settingsMap: Record<string, any> = {};
-    (settingsRows || []).forEach((row: any) => {
+    const settingsMap: Record<string, unknown> = {};
+    (settingsRows || []).forEach((row: { key: string; value: unknown }) => {
       settingsMap[row.key] = row.value;
     });
 
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
         },
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/settings error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -97,7 +97,7 @@ export async function PATCH(req: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (general) {
-      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await adminSupabase.from("site_settings").upsert({
         key: "general",
         value: general,
         updated_at: nowIso,
@@ -108,7 +108,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (shipping) {
-      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await adminSupabase.from("site_settings").upsert({
         key: "shipping",
         value: shipping,
         updated_at: nowIso,
@@ -119,7 +119,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (payment) {
-      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await adminSupabase.from("site_settings").upsert({
         key: "payment",
         value: payment,
         updated_at: nowIso,
@@ -130,7 +130,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (terms) {
-      const { error } = await (adminSupabase.from("site_settings") as any).upsert({
+      const { error } = await adminSupabase.from("site_settings").upsert({
         key: "terms",
         value: terms,
         updated_at: nowIso,
@@ -146,7 +146,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/books");
 
     return NextResponse.json({ message: "Settings updated successfully in database" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/settings error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

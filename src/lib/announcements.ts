@@ -71,16 +71,17 @@ export const DEFAULT_ANNOUNCEMENTS_RECORDS: AnnouncementRecord[] = [
   },
 ];
 
-export function mapAnnouncementRecordToItem(row: Record<string, any>): AnnouncementItem {
+export function mapAnnouncementRecordToItem(row: AnnouncementRecord | Record<string, unknown>): AnnouncementItem {
+  const r = row as Record<string, unknown>;
   return {
-    id: String(row.id || ""),
-    dateLabelTa: row.date_label_ta || row.date_label || row.date_label_en || "",
-    dateLabelEn: row.date_label_en || row.date_label || row.date_label_ta || "",
-    titleTa: row.title_ta || row.title_en || "",
-    titleEn: row.title_en || row.title_ta || "",
-    descTa: row.desc_ta || row.desc_en || "",
-    descEn: row.desc_en || row.desc_ta || "",
-    linkUrl: row.link_url || null,
+    id: String(r.id || ""),
+    dateLabelTa: String(r.date_label_ta || r.date_label || r.date_label_en || ""),
+    dateLabelEn: String(r.date_label_en || r.date_label || r.date_label_ta || ""),
+    titleTa: String(r.title_ta || r.title_en || ""),
+    titleEn: String(r.title_en || r.title_ta || ""),
+    descTa: String(r.desc_ta || r.desc_en || ""),
+    descEn: String(r.desc_en || r.desc_ta || ""),
+    linkUrl: (r.link_url as string | null | undefined) || null,
   };
 }
 
@@ -91,7 +92,9 @@ export const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] =
  * Fetches active announcements from `announcements`, falling back to `site_settings`
  * (`recent_announcements`), and finally to `DEFAULT_ANNOUNCEMENTS`.
  */
-export async function fetchActiveAnnouncements(supabase: any): Promise<AnnouncementItem[]> {
+export async function fetchActiveAnnouncements(
+  supabase: ReturnType<typeof import("@/lib/supabase/admin").createAdminClient>
+): Promise<AnnouncementItem[]> {
   try {
     const { data: tableRows, error } = await supabase
       .from("announcements")
@@ -112,8 +115,8 @@ export async function fetchActiveAnnouncements(supabase: any): Promise<Announcem
 
     if (Array.isArray(fallbackSetting?.value)) {
       return fallbackSetting.value
-        .filter((row: any) => row && row.is_active !== false)
-        .sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+        .filter((row: AnnouncementRecord) => row && row.is_active !== false)
+        .sort((a: AnnouncementRecord, b: AnnouncementRecord) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
         .map(mapAnnouncementRecordToItem);
     }
   } catch {

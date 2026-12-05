@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: books, error: booksErr } = await (adminSupabase.from("books") as any).select(
+    const { data: books, error: booksErr } = await adminSupabase.from("books").select(
       "id, slug, title, title_en, price, stock, description, description_en, cover_image_url, cover_front"
     );
 
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: booksErr.message }, { status: 500 });
     }
 
-    const allBooksList: any[] = Array.isArray(books) ? books : [];
+    const allBooksList: Array<{ id: string; title?: string; title_en?: string; stock?: number; price?: number; description_en?: string; description?: string; cover_image_url?: string; cover_front?: string }> = Array.isArray(books) ? books : [];
     const warehouse = await client.resolveWarehouse();
     const itemGroup = client.getConfig().defaultItemGroup;
 
@@ -82,7 +82,8 @@ export async function POST(req: NextRequest) {
             image: book.cover_image_url || book.cover_front,
           });
           existingCodes.add(itemCode);
-        } catch (itemErr: any) {
+        } catch (_itemErrRaw: unknown) {
+    const itemErr = (_itemErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
           itemErrors.push(`${title}: ${itemErr.message}`);
           results.push({
             bookId: book.id,
@@ -153,7 +154,8 @@ export async function POST(req: NextRequest) {
       items: results,
       errors: itemErrors.slice(0, 5),
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/push-stock error:", err);
     return NextResponse.json(
       { success: false, error: err.message || "Failed to push stock to ERPNext." },

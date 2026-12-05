@@ -113,7 +113,7 @@ export function BooksCatalogClient({
           const catData = await catRes.json().catch(() => ({}));
           if (isMounted && Array.isArray(catData.categories) && catData.categories.length > 0) {
             setCategoryOptions(
-              catData.categories.map((c: any) => ({
+              catData.categories.map((c: { id: string; slug: string; name_ta: string; name_en: string; description_ta?: string; description_en?: string; count?: number }) => ({
                 slug: c.slug,
                 labelTa: c.name_ta || c.name_en,
                 labelEn: c.name_en || c.name_ta,
@@ -124,7 +124,7 @@ export function BooksCatalogClient({
         if (res && res.ok) {
           const data = await res.json();
           if (isMounted && data.books && Array.isArray(data.books) && data.books.length > 0) {
-            const mapped: BookCardData[] = data.books.map((b: any) => {
+            const mapped: BookCardData[] = data.books.map((b: import("@/lib/book-mappers").DbBookRow) => {
               const staticMatch = allBooks.find((sb) => sb.slug === b.slug);
               const cover = resolveBookFrontCover(b, staticMatch?.image);
               const titlePair = resolveBilingualPair({
@@ -305,6 +305,7 @@ export function BooksCatalogClient({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label={locale === "ta" ? "நூல் தலைப்பு, ஆசிரியர் பெயர் தேடுக" : "Search books by title or author"}
                 placeholder={
                   locale === "ta"
                     ? "நூல் தலைப்பு, ஆசிரியர் பெயர் தேடுக..."

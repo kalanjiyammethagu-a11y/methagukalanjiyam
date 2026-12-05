@@ -139,7 +139,8 @@ Security Notice: If you did not initiate this login request, please ignore this 
     }
 
     return { success: true, id: data?.id };
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("Resend exception in sendAdminOtpEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
   }
@@ -233,7 +234,8 @@ Verify your Methagu Kalanjiyam account using the link above before signing in.
     }
 
     return { success: true, id: data?.id };
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("Resend exception in sendVerificationEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
   }
@@ -304,7 +306,8 @@ export async function sendAlreadyRegisteredEmail(params: {
     }
 
     return { success: true, id: data?.id };
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("Resend exception in sendAlreadyRegisteredEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
   }
@@ -418,7 +421,8 @@ ${trackingUrl}
     }
 
     return { success: true, id: data?.id };
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("Resend exception in sendOrderConfirmationEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
   }

@@ -13,7 +13,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function isSchemaMissingError(err: any): boolean {
+function isSchemaMissingError(_err: unknown): boolean {
+  const err = (_err ?? {}) as { code?: string; message?: string };
   const code = String(err?.code || "");
   const msg = String(err?.message || "").toLowerCase();
   return (
@@ -42,7 +43,7 @@ export async function GET(
     const adminSupabase = createAdminClient();
 
     // Explicitly project ONLY customer-safe columns (NEVER internal_note or admin_notes)
-    let { data: order, error } = await (adminSupabase.from("orders") as any)
+    let { data: order, error } = await adminSupabase.from("orders")
       .select(
         `
         id,
@@ -85,7 +86,7 @@ export async function GET(
       .maybeSingle();
 
     if (error && isSchemaMissingError(error)) {
-      ({ data: order, error } = await (adminSupabase.from("orders") as any)
+      ({ data: order, error } = await adminSupabase.from("orders")
         .select(
           `
           id,
@@ -224,9 +225,7 @@ export async function GET(
     }> = [];
 
     if (isAuthorized) {
-      const { data: events, error: eventsErr } = await (
-        adminSupabase.from("order_shipment_events") as any
-      )
+      const { data: events, error: eventsErr } = await adminSupabase.from("order_shipment_events")
         .select("id, order_id, status, note, created_at")
         .eq("order_id", order.id)
         .order("created_at", { ascending: true });
@@ -237,17 +236,17 @@ export async function GET(
     }
 
     if (!isAuthorized) {
-      // Unauthenticated visitor: deny access without disclosing order existence or status
+      // Return uniform 404 to prevent order-number enumeration
       return NextResponse.json(
         {
-          error: "Unauthorized. Please provide a valid tracking token or phone number.",
+          error: "Order not found",
           is_authorized: false,
         },
-        { status: 401 }
+        { status: 404 }
       );
     }
 
-    const sanitizedOrder: Record<string, any> = {
+    const sanitizedOrder: Record<string, unknown> = {
       id: order.id,
       order_number: order.order_number,
       subtotal: order.subtotal,
@@ -282,7 +281,7 @@ export async function GET(
     }
 
     return NextResponse.json({ order: sanitizedOrder });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/orders/[orderNumber] error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

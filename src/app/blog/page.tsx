@@ -58,12 +58,12 @@ export default async function BlogPage() {
     const supabase = await createClient();
     const [{ data: dbPosts }, { data: legacyBlogs }, announcements, managedCategories] =
       await Promise.all([
-        (supabase.from("blog_posts") as any)
+        supabase.from("blog_posts")
           .select("*")
           .eq("status", "published")
           .order("created_at", { ascending: false })
           .order("published_at", { ascending: false, nullsFirst: false }),
-        (supabase.from("blogs") as any)
+        supabase.from("blogs")
           .select("*")
           .eq("is_published", true)
           .order("created_at", { ascending: false })
@@ -83,7 +83,8 @@ export default async function BlogPage() {
     const combinedPosts = mergeBlogPostsAndLegacyBlogs(dbPosts || [], legacyBlogs || []);
 
     if (combinedPosts.length > 0) {
-      initialArticles = combinedPosts.map((p: any) => {
+      initialArticles = combinedPosts.map((raw) => {
+        const p = raw as { slug?: string; title?: string; seo_title?: string; title_ta?: string; title_en?: string; excerpt?: string; seo_description?: string; excerpt_ta?: string; excerpt_en?: string; body?: string; body_ta?: string; body_en?: string; cover_image_url?: string; cover_image?: string; cover_alt_ta?: string; cover_alt_en?: string; category_ta?: string; category_en?: string; published_at?: string; reading_time_mins?: number; sort_order?: number };
         const titlePair = resolveBilingualPair({
           en: p.title_en ?? p.seo_title,
           ta: p.title_ta,
@@ -101,9 +102,9 @@ export default async function BlogPage() {
         });
         const catPair = resolveArticleCategoryPair(p.category_en, p.category_ta);
         return {
-          slug: p.slug,
-          titleTa: titlePair.ta || titlePair.en || p.title,
-          titleEn: titlePair.en || titlePair.ta || p.title,
+          slug: String(p.slug || ""),
+          titleTa: titlePair.ta || titlePair.en || p.title || "",
+          titleEn: titlePair.en || titlePair.ta || p.title || "",
           excerptTa: resolveArticleExcerpt(excerptPair.ta || excerptPair.en, bodyPair.ta || bodyPair.en),
           excerptEn: resolveArticleExcerpt(excerptPair.en || excerptPair.ta, bodyPair.en || bodyPair.ta),
           coverImage: resolveBlogCoverUrl(p.cover_image_url || p.cover_image),
@@ -111,7 +112,7 @@ export default async function BlogPage() {
           coverAltEn: p.cover_alt_en || undefined,
           categoryTa: catPair.ta,
           categoryEn: catPair.en,
-          publishedAt: p.published_at ? p.published_at.split("T")[0] : "2026-08-01",
+          publishedAt: (p.published_at ? p.published_at.split("T")[0] : "") || "2026-08-01",
           readingTimeMinutes: p.reading_time_mins || 5,
           featured: (p.sort_order ?? 99) <= 1,
         };

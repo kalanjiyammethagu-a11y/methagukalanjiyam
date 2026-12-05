@@ -7,22 +7,23 @@ import { rateLimit } from "@/lib/rate-limit";
  * Priority: CF-Connecting-IP → X-Forwarded-For (first IP) → x-real-ip → request.ip → fallback
  */
 function getClientIp(request: NextRequest): string {
-  const cfIp = request.headers.get("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
+  // Prefer platform-provided socket/edge IP first to prevent header spoofing
+  const reqWithIp = request as unknown as { ip?: string };
+  if (reqWithIp.ip) return reqWithIp.ip;
 
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    // X-Forwarded-For can contain multiple IPs: client, proxy1, proxy2
-    const firstIp = forwarded.split(",")[0]?.trim();
-    if (firstIp) return firstIp;
-  }
+  // Only trust CF-Connecting-IP when CF-Ray is also present
+  const cfRay = request.headers.get("cf-ray");
+  const cfIp = request.headers.get("cf-connecting-ip");
+  if (cfRay && cfIp) return cfIp.trim();
 
   const realIp = request.headers.get("x-real-ip");
   if (realIp) return realIp.trim();
 
-  // Fallback to request.ip if present on the request object
-  const reqWithIp = request as unknown as { ip?: string };
-  if (reqWithIp.ip) return reqWithIp.ip;
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const firstIp = forwarded.split(",")[0]?.trim();
+    if (firstIp) return firstIp;
+  }
 
   return "unknown";
 }

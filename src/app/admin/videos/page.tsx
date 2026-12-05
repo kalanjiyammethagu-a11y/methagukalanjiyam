@@ -254,7 +254,8 @@ export default function AdminVideosPage() {
       }));
 
       showToast("Video file uploaded directly to Supabase Storage!");
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       console.error("Video upload error:", err);
       showToast(err.message || "Failed to upload video file.");
     } finally {

@@ -27,14 +27,15 @@ export async function POST(req: NextRequest) {
       action: "health_check",
       status: health.isReachable ? "success" : (health.isTunnelOffline ? "offline_queued" : "failed"),
       message: `Diagnostic ping to ${health.erpUrl}: ${health.isReachable ? "Online (" + health.loggedUser + ")" : health.tunnelMessage}`,
-      details: health,
+      details: health as unknown as Record<string, unknown>,
     });
 
     return NextResponse.json({
       success: health.isReachable,
       health,
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/test-connection error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

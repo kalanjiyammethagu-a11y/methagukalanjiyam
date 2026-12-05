@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 
     // Try finding order in Supabase
     const adminSupabase = createAdminClient();
-    const { data: order } = await (adminSupabase.from("orders") as any)
+    const { data: order } = await adminSupabase.from("orders")
       .select("*, order_items (*)")
       .eq("id", orderId)
       .maybeSingle();
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
         customerEmail: order.guest_email,
         shippingAddress: order.shipping_address,
         totalAmount: order.total_amount || 0,
-        items: (order.order_items || []).map((it: any) => ({
+        items: (order.order_items || []).map((it: { item_code?: string; book_id?: string; title: string; price: number; quantity: number }) => ({
           book_id: it.book_id,
           title: it.title,
           price: it.price,
@@ -61,7 +61,8 @@ export async function POST(req: NextRequest) {
       success: true,
       item: processed,
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/sync-order error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

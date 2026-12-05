@@ -176,7 +176,7 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const supabase = createServerClient<Database>(
+  const supabase = createServerClient(
     supabaseUrl,
     supabaseAnonKey,
     {
@@ -207,7 +207,7 @@ export async function updateSession(request: NextRequest) {
             supabaseResponse.cookies.set(name, value, {
               ...options,
               path: options?.path || "/",
-              sameSite: (options?.sameSite as any) || "lax",
+              sameSite: (options?.sameSite as "lax" | "strict" | "none" | boolean) || "lax",
               httpOnly: options?.httpOnly ?? true,
               secure: isSecure,
             })

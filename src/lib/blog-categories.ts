@@ -36,11 +36,12 @@ export function normalizeManagedBlogCategories(raw: unknown): ManagedBlogCategor
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i];
     if (!item || typeof item !== "object") continue;
-    const nameEn = String((item as any).name_en || (item as any).labelEn || "").trim();
-    const nameTa = String((item as any).name_ta || (item as any).labelTa || nameEn).trim();
+    const rec = item as Record<string, unknown>;
+    const nameEn = String(rec.name_en || rec.labelEn || "").trim();
+    const nameTa = String(rec.name_ta || rec.labelTa || nameEn).trim();
     if (!nameEn && !nameTa) continue;
     const slug = String(
-      (item as any).slug || generateAsciiSlug(nameEn || nameTa, `cat-${i + 1}`)
+      rec.slug || generateAsciiSlug(nameEn || nameTa, `cat-${i + 1}`)
     )
       .trim()
       .toLowerCase();
@@ -48,14 +49,14 @@ export function normalizeManagedBlogCategories(raw: unknown): ManagedBlogCategor
     seenSlugs.add(slug);
 
     normalized.push({
-      id: String((item as any).id || `blog-cat-${slug}`),
+      id: String(rec.id || `blog-cat-${slug}`),
       slug,
       name_en: nameEn || nameTa,
       name_ta: nameTa || nameEn,
-      sort_order: Number.isFinite(Number((item as any).sort_order))
-        ? Number((item as any).sort_order)
+      sort_order: Number.isFinite(Number(rec.sort_order))
+        ? Number(rec.sort_order)
         : i + 1,
-      is_active: (item as any).is_active !== false,
+      is_active: rec.is_active !== false,
     });
   }
 
@@ -92,7 +93,9 @@ export function toArticleCategoryOptions(
     });
 }
 
-export async function fetchBlogCategories(supabase: any): Promise<ManagedBlogCategory[]> {
+export async function fetchBlogCategories(
+  supabase: ReturnType<typeof import("@/lib/supabase/admin").createAdminClient>
+): Promise<ManagedBlogCategory[]> {
   try {
     const { data, error } = await supabase
       .from("site_settings")

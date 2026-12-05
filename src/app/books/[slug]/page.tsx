@@ -28,7 +28,7 @@ async function resolveBook(slug: string): Promise<BookItem | undefined> {
   const staticBook = getBookBySlug(slug);
   try {
     const supabase = await createClient();
-    const { data: dbBook } = await (supabase.from("books") as any)
+    const { data: dbBook } = await supabase.from("books")
       .select("*, categories(name_ta, name_en, slug)")
       .eq("slug", slug)
       .eq("status", "published")
@@ -107,13 +107,13 @@ export default async function BookDetailPage({ params }: BookPageProps) {
   let relatedBooks = getRelatedBooks(book);
   try {
     const supabase = await createClient();
-    const { data: dbRelated } = await (supabase.from("books") as any)
+    const { data: dbRelated } = await supabase.from("books")
       .select("*, categories(name_ta, name_en, slug)")
       .eq("status", "published")
       .neq("slug", book.slug)
       .limit(4);
     if (Array.isArray(dbRelated) && dbRelated.length > 0) {
-      relatedBooks = dbRelated.map((row: any) =>
+      relatedBooks = dbRelated.map((row: import("@/lib/book-mappers").DbBookRow) =>
         mapDbBookToBookItem(row, allBooks.find((sb) => sb.slug === row.slug))
       );
     }

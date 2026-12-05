@@ -28,7 +28,7 @@ async function resolveArticle(slug: string): Promise<ArticleDetailData | undefin
   const staticArticle = getArticleBySlug(slug);
   try {
     const supabase = await createClient();
-    const { data: dbPost } = await (supabase.from("blog_posts") as any)
+    const { data: dbPost } = await supabase.from("blog_posts")
       .select("*")
       .eq("slug", slug)
       .eq("status", "published")
@@ -36,7 +36,7 @@ async function resolveArticle(slug: string): Promise<ArticleDetailData | undefin
 
     let post = dbPost;
     if (!post) {
-      const { data: legacyPost } = await (supabase.from("blogs") as any)
+      const { data: legacyPost } = await supabase.from("blogs")
         .select("*")
         .eq("slug", slug)
         .eq("is_published", true)
@@ -188,17 +188,17 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
   try {
     const supabase = await createClient();
     const [{ data: dbRelated }, { data: dbPosts }, { data: legacyBlogs }] = await Promise.all([
-      (supabase.from("books") as any)
+      supabase.from("books")
         .select("*, categories(name_ta, name_en, slug)")
         .eq("status", "published")
         .in("slug", article.relatedBookSlugs || ["dhisai-thavara-kanai", "katunayake-attack-victory"])
         .limit(3),
-      (supabase.from("blog_posts") as any)
+      supabase.from("blog_posts")
         .select("*")
         .eq("status", "published")
         .order("created_at", { ascending: false })
         .order("published_at", { ascending: false, nullsFirst: false }),
-      (supabase.from("blogs") as any)
+      supabase.from("blogs")
         .select("*")
         .eq("is_published", true)
         .order("created_at", { ascending: false })
@@ -206,14 +206,15 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     ]);
 
     if (Array.isArray(dbRelated) && dbRelated.length > 0) {
-      relatedBooks = dbRelated.map((row: any) =>
+      relatedBooks = dbRelated.map((row: import("@/lib/book-mappers").DbBookRow) =>
         mapDbBookToBookItem(row, allBooks.find((sb) => sb.slug === row.slug))
       );
     }
 
     const combinedPosts = mergeBlogPostsAndLegacyBlogs(dbPosts || [], legacyBlogs || []);
     if (combinedPosts.length > 0) {
-      candidateArticles = combinedPosts.map((p: any) => {
+      candidateArticles = combinedPosts.map((raw) => {
+        const p = raw as { slug?: string; title?: string; seo_title?: string; title_ta?: string; title_en?: string; excerpt?: string; seo_description?: string; excerpt_ta?: string; excerpt_en?: string; body?: string; body_ta?: string; body_en?: string; cover_image_url?: string; cover_image?: string; cover_alt_ta?: string; cover_alt_en?: string; category_ta?: string; category_en?: string; published_at?: string; reading_time_mins?: number; sort_order?: number };
         const tPair = resolveBilingualPair({
           en: p.title_en ?? p.seo_title,
           ta: p.title_ta,
@@ -231,9 +232,9 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
         });
         const cPair = resolveArticleCategoryPair(p.category_en, p.category_ta);
         return {
-          slug: p.slug,
-          titleTa: tPair.ta || tPair.en || p.title,
-          titleEn: tPair.en || tPair.ta || p.title,
+          slug: String(p.slug || ""),
+          titleTa: tPair.ta || tPair.en || p.title || "",
+          titleEn: tPair.en || tPair.ta || p.title || "",
           excerptTa: resolveArticleExcerpt(ePair.ta || ePair.en, bPair.ta || bPair.en),
           excerptEn: resolveArticleExcerpt(ePair.en || ePair.ta, bPair.en || bPair.ta),
           coverImage: resolveBlogCoverUrl(p.cover_image_url || p.cover_image),
@@ -241,7 +242,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
           coverAltEn: p.cover_alt_en || undefined,
           categoryTa: cPair.ta,
           categoryEn: cPair.en,
-          publishedAt: p.published_at ? p.published_at.split("T")[0] : "2026-08-01",
+          publishedAt: (p.published_at ? p.published_at.split("T")[0] : "") || "2026-08-01",
           readingTimeMinutes: p.reading_time_mins || 5,
         };
       });

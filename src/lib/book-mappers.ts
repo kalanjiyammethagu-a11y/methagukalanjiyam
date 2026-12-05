@@ -2,11 +2,75 @@ import type { BookItem } from "@/data/books";
 import { normalizeGalleryImages, resolveBookFrontCover } from "@/lib/book-images";
 import { resolveBilingualPair } from "@/lib/i18n";
 
+export interface DbBookRow {
+  id: string;
+  slug: string;
+  title?: string | null;
+  title_ta?: string | null;
+  title_en?: string | null;
+  titleTa?: string | null;
+  titleEn?: string | null;
+  author?: string | null;
+  author_ta?: string | null;
+  author_en?: string | null;
+  authorTa?: string | null;
+  authorEn?: string | null;
+  price?: number | string | null;
+  discount_price?: number | string | null;
+  stock?: number | null;
+  cover_image_url?: string | null;
+  cover_front?: string | null;
+  cover_image_path?: string | null;
+  cover_back?: string | null;
+  cover_alt_en?: string | null;
+  cover_alt_ta?: string | null;
+  gallery_images?: unknown;
+  category_id?: string | null;
+  categories?: { id?: string; name_ta?: string | null; name_en?: string | null; slug?: string | null } | null;
+  category_slug?: string | null;
+  categorySlug?: string | null;
+  category_ta?: string | null;
+  categoryTa?: string | null;
+  category_en?: string | null;
+  categoryEn?: string | null;
+  discountPrice?: number | null;
+  coverAltEn?: string | null;
+  coverAltTa?: string | null;
+  view_count?: number | null;
+  year?: string | number | null;
+  description?: string | null;
+  description_ta?: string | null;
+  description_en?: string | null;
+  isbn?: string | null;
+  pages?: number | null;
+  weight_grams?: number | null;
+  publication_year?: number | null;
+  published_year?: number | null;
+  publisher?: string | null;
+  publisher_en?: string | null;
+  publisher_ta?: string | null;
+  quote_en?: string | null;
+  quote_ta?: string | null;
+  format?: string | null;
+  language?: string | null;
+  is_featured?: boolean | null;
+  featured?: boolean | null;
+  is_new?: boolean | null;
+  is_new_coming?: boolean | null;
+  is_coming_soon?: boolean | null;
+  show_on_home?: boolean | null;
+  sort_order?: number | null;
+  status?: string | null;
+  whatsapp_link?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
 /**
  * Shared DB-row -> BookItem mapper with front-cover primacy and EN/TA bilingual resolution.
  */
 export function mapDbBookToBookItem(
-  b: any,
+  b: DbBookRow,
   staticFallback?: BookItem
 ): BookItem & { whatsappLink?: string | null } {
   const titlePair = resolveBilingualPair({
@@ -49,12 +113,12 @@ export function mapDbBookToBookItem(
   return {
     id: b.id,
     slug: b.slug,
-    title: titlePair.ta || titlePair.en || b.title,
-    titleTa: titlePair.ta || staticFallback?.titleTa || staticFallback?.title,
-    titleEn: titlePair.en || staticFallback?.titleEn || b.title,
-    author: authorPair.ta || authorPair.en || b.author,
-    authorTa: authorPair.ta || staticFallback?.authorTa || staticFallback?.author,
-    authorEn: authorPair.en || staticFallback?.authorEn || b.author,
+    title: titlePair.ta || titlePair.en || b.title || "",
+    titleTa: titlePair.ta || staticFallback?.titleTa || staticFallback?.title || "",
+    titleEn: titlePair.en || staticFallback?.titleEn || b.title || "",
+    author: authorPair.ta || authorPair.en || b.author || "",
+    authorTa: authorPair.ta || staticFallback?.authorTa || staticFallback?.author || "",
+    authorEn: authorPair.en || staticFallback?.authorEn || b.author || "",
     price: Number(b.price),
     discountPrice: b.discount_price ? Number(b.discount_price) : null,
     stock: Number(b.stock ?? staticFallback?.stock ?? 10),

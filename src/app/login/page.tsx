@@ -209,7 +209,7 @@ function LoginForm() {
         );
         setLoading(false);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Authentication exception:", err);
       setServerError(
         isTa

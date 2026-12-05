@@ -15,7 +15,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function isMissingArticleColumnError(error: any): boolean {
+function isMissingArticleColumnError(_error: unknown): boolean {
+  const error = (_error ?? {}) as { code?: string; message?: string };
   const msg = String(error?.message || "");
   return (
     error?.code === "PGRST204" ||
@@ -42,11 +43,11 @@ export async function GET(req: NextRequest) {
 
     // Fetch both modern blog_posts and legacy blogs tables in parallel, merging non-duplicate slugs
     const [{ data: blogPosts, error }, { data: legacyBlogs, error: legacyErr }] = await Promise.all([
-      (adminSupabase.from("blog_posts") as any)
+      adminSupabase.from("blog_posts")
         .select("*")
         .order("created_at", { ascending: false })
         .order("published_at", { ascending: false, nullsFirst: false }),
-      (adminSupabase.from("blogs") as any)
+      adminSupabase.from("blogs")
         .select("*")
         .order("created_at", { ascending: false }),
     ]);
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
 
     const merged = mergeBlogPostsAndLegacyBlogs(blogPosts || [], legacyBlogs || []);
     return NextResponse.json({ articles: merged });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/articles error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -142,13 +143,13 @@ export async function POST(req: NextRequest) {
     };
 
     // Try inserting into blog_posts table (with schema fallback if migration 019 pending)
-    let { data: newPost, error } = await (adminSupabase.from("blog_posts") as any)
+    let { data: newPost, error } = await adminSupabase.from("blog_posts")
       .insert(fullPayload)
       .select()
       .single();
 
     if (error && isMissingArticleColumnError(error)) {
-      const retry = await (adminSupabase.from("blog_posts") as any)
+      const retry = await adminSupabase.from("blog_posts")
         .insert(basePayload)
         .select()
         .single();
@@ -158,7 +159,7 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       // If blog_posts table isn't migrated yet, try legacy blogs table
-      const { data: legacyPost, error: legacyErr } = await (adminSupabase.from("blogs") as any)
+      const { data: legacyPost, error: legacyErr } = await adminSupabase.from("blogs")
         .insert({
           title: primaryTitle,
           title_en: titlePair.en || null,
@@ -215,7 +216,7 @@ export async function POST(req: NextRequest) {
       { article: newPost, message: "Article created successfully" },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/articles error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -241,12 +242,12 @@ export async function PATCH(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     // Check existing for storage cleanup & published_at preservation
-    const { data: existingPost } = await (adminSupabase.from("blog_posts") as any)
+    const { data: existingPost } = await adminSupabase.from("blog_posts")
       .select("cover_image_path, slug, published_at")
       .eq("id", id)
       .maybeSingle();
 
-    const basePayload: Record<string, any> = {
+    const basePayload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
@@ -290,7 +291,7 @@ export async function PATCH(req: NextRequest) {
       basePayload.seo_description = updates.seo_description_en || updates.seo_description;
     }
 
-    const fullPayload: Record<string, any> = { ...basePayload };
+    const fullPayload: Record<string, unknown> = { ...basePayload };
     if (updates.title_en !== undefined) fullPayload.title_en = updates.title_en;
     if (updates.title_ta !== undefined) fullPayload.title_ta = updates.title_ta;
     if (updates.excerpt_en !== undefined) fullPayload.excerpt_en = updates.excerpt_en;
@@ -308,14 +309,14 @@ export async function PATCH(req: NextRequest) {
     if (updates.cover_alt_en !== undefined) fullPayload.cover_alt_en = updates.cover_alt_en;
     if (updates.cover_alt_ta !== undefined) fullPayload.cover_alt_ta = updates.cover_alt_ta;
 
-    let { data: updatedPost, error } = await (adminSupabase.from("blog_posts") as any)
+    let { data: updatedPost, error } = await adminSupabase.from("blog_posts")
       .update(fullPayload)
       .eq("id", id)
       .select()
       .maybeSingle();
 
     if (error && isMissingArticleColumnError(error)) {
-      const retry = await (adminSupabase.from("blog_posts") as any)
+      const retry = await adminSupabase.from("blog_posts")
         .update(basePayload)
         .eq("id", id)
         .select()
@@ -326,7 +327,7 @@ export async function PATCH(req: NextRequest) {
 
     if (error || !updatedPost) {
       // Fallback to legacy blogs table (preserving bilingual fields inside row & JSONB content)
-      const { data: existingLegacy } = await (adminSupabase.from("blogs") as any)
+      const { data: existingLegacy } = await adminSupabase.from("blogs")
         .select("*")
         .eq("id", id)
         .maybeSingle();
@@ -336,7 +337,7 @@ export async function PATCH(req: NextRequest) {
           ? existingLegacy.content
           : {};
 
-      const legacyPayload: Record<string, any> = {
+      const legacyPayload: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
       };
       if (updates.title !== undefined || updates.title_ta !== undefined || updates.title_en !== undefined) {
@@ -396,7 +397,7 @@ export async function PATCH(req: NextRequest) {
       }
       if (updates.reading_time_mins !== undefined) legacyPayload.reading_time_mins = updates.reading_time_mins;
 
-      const { data: updatedLegacy, error: legacyErr } = await (adminSupabase.from("blogs") as any)
+      const { data: updatedLegacy, error: legacyErr } = await adminSupabase.from("blogs")
         .update(legacyPayload)
         .eq("id", id)
         .select()
@@ -433,7 +434,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ article: updatedPost, message: "Article updated successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/articles error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -457,11 +458,11 @@ export async function DELETE(req: NextRequest) {
 
     // Check both tables for storage asset / slug so duplicates across tables also get deleted
     const [{ data: existingPost }, { data: existingLegacy }] = await Promise.all([
-      (adminSupabase.from("blog_posts") as any)
+      adminSupabase.from("blog_posts")
         .select("cover_image_path, slug")
         .eq("id", id)
         .maybeSingle(),
-      (adminSupabase.from("blogs") as any)
+      adminSupabase.from("blogs")
         .select("slug")
         .eq("id", id)
         .maybeSingle(),
@@ -470,14 +471,14 @@ export async function DELETE(req: NextRequest) {
     const deletedSlug = existingPost?.slug || existingLegacy?.slug;
 
     const [{ error }, { error: legacyErr }] = await Promise.all([
-      (adminSupabase.from("blog_posts") as any).delete().eq("id", id),
-      (adminSupabase.from("blogs") as any).delete().eq("id", id),
+      adminSupabase.from("blog_posts").delete().eq("id", id),
+      adminSupabase.from("blogs").delete().eq("id", id),
     ]);
 
     if (deletedSlug) {
       await Promise.all([
-        (adminSupabase.from("blog_posts") as any).delete().eq("slug", deletedSlug),
-        (adminSupabase.from("blogs") as any).delete().eq("slug", deletedSlug),
+        adminSupabase.from("blog_posts").delete().eq("slug", deletedSlug),
+        adminSupabase.from("blogs").delete().eq("slug", deletedSlug),
       ]);
     }
 
@@ -495,7 +496,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ message: "Article deleted successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/articles error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

@@ -47,7 +47,7 @@ export default async function VideosPage() {
 
   try {
     const supabase = await createClient();
-    const { data, error } = await (supabase.from("videos") as any)
+    const { data, error } = await supabase.from("videos")
       .select("*")
       .eq("status", "published")
       .eq("is_active", true)
@@ -55,7 +55,7 @@ export default async function VideosPage() {
       .order("created_at", { ascending: true });
 
     if (!error && data && data.length > 0) {
-      videosList = data.map((row: any) => {
+      videosList = data.map((row: { id: string; title?: string; title_ta?: string; title_en?: string; description?: string; description_ta?: string; description_en?: string; embed_url?: string; video_url?: string; video_source?: string; video_path?: string; thumbnail_url?: string; poster_url?: string; category?: string; duration?: string; duration_seconds?: number; sort_order?: number; slug?: string; category_en?: string; category_ta?: string; poster_path?: string; poster_alt_ta?: string; poster_alt_en?: string; created_at?: string; is_featured?: boolean }) => {
         const titlePair = resolveBilingualPair({ en: row.title_en, ta: row.title_ta, legacy: row.title });
         const descPair = resolveBilingualPair({ en: row.description_en, ta: row.description_ta, legacy: row.description });
         const media = resolveVideoMedia({
@@ -75,8 +75,8 @@ export default async function VideosPage() {
         });
         return {
           id: row.id,
-          titleTa: titlePair.ta || titlePair.en || row.title,
-          titleEn: titlePair.en || titlePair.ta || row.title,
+          titleTa: titlePair.ta || titlePair.en || row.title || "",
+          titleEn: titlePair.en || titlePair.ta || row.title || "",
           descriptionTa: descPair.ta || descPair.en || "",
           descriptionEn: descPair.en || descPair.ta || "",
           embedUrl: media.embedUrl,

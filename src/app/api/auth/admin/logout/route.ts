@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
     });
 
     return response;
-  } catch (error: any) {
+  } catch (_errorRaw: unknown) {
+    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     return NextResponse.json(
       { error: "Logout failed", message: error.message },
       { status: 500 }

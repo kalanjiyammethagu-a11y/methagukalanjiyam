@@ -107,40 +107,40 @@ export default async function HomePage() {
       liveAnnouncements,
       { data: spotlightSetting },
     ] = await Promise.all([
-        (supabase.from("books") as any)
-          .select("*, categories(name_ta, name_en, slug)")
-          .eq("status", "published")
-          .order("is_featured", { ascending: false })
-          .order("sort_order", { ascending: true })
-          .order("created_at", { ascending: false }),
-        (supabase.from("blog_posts") as any)
-          .select("slug, cover_image_url")
-          .eq("status", "published"),
-        (supabase.from("blogs") as any)
-          .select("slug, cover_image")
-          .eq("is_published", true),
-        (supabase.from("categories") as any)
-          .select("id, slug, name_ta, name_en, description_ta, description_en, sort_order")
-          .eq("is_active", true)
-          .order("sort_order", { ascending: true }),
-        fetchActiveAnnouncements(supabase),
-        (supabase.from("site_settings") as any)
-          .select("value")
-          .eq("key", "home_spotlight")
-          .maybeSingle(),
-      ]);
+      supabase.from("books")
+        .select("*, categories(name_ta, name_en, slug)")
+        .eq("status", "published")
+        .order("is_featured", { ascending: false })
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false }),
+      supabase.from("blog_posts")
+        .select("slug, cover_image_url")
+        .eq("status", "published"),
+      supabase.from("blogs")
+        .select("slug, cover_image")
+        .eq("is_published", true),
+      supabase.from("categories")
+        .select("id, slug, name_ta, name_en, description_ta, description_en, sort_order")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true }),
+      fetchActiveAnnouncements(supabase),
+      supabase.from("site_settings")
+        .select("value")
+        .eq("key", "home_spotlight")
+        .maybeSingle(),
+    ]);
 
     announcements = liveAnnouncements;
     spotlightBookId = spotlightSetting?.value?.book_id || null;
     spotlightSlug = spotlightSetting?.value?.slug || null;
 
     if (dbBooks && dbBooks.length > 0) {
-      allPublishedBooks = dbBooks.map((b: any) =>
+      allPublishedBooks = dbBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>
         mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
       );
-      const homeBooks = dbBooks.filter((b: any) => b.show_on_home !== false);
+      const homeBooks = dbBooks.filter((b: import("@/lib/book-mappers").DbBookRow) => b.show_on_home !== false);
       const sourceBooks = homeBooks.length > 0 ? homeBooks : dbBooks;
-      books = sourceBooks.map((b: any) =>
+      books = sourceBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>
         mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
       );
     }
@@ -153,7 +153,7 @@ export default async function HomePage() {
     }
     if (Array.isArray(dbCategories) && dbCategories.length > 0) {
       const defaultsBySlug = new Map(defaultHomeCategories.map((c) => [c.slug, c]));
-      displayCategories = dbCategories.map((cat: any) => {
+      displayCategories = dbCategories.map((cat: { slug: string; name_ta: string; name_en: string; description_ta?: string; description_en?: string }) => {
         const fallback = defaultsBySlug.get(cat.slug);
         return {
           nameTa: cat.name_ta || cat.name_en,
@@ -184,10 +184,10 @@ export default async function HomePage() {
   const spotlightBook =
     (spotlightBookId || spotlightSlug
       ? allPublishedBooks.find(
-          (b) =>
-            (spotlightBookId && b.id === spotlightBookId) ||
-            (spotlightSlug && b.slug === spotlightSlug)
-        )
+        (b) =>
+          (spotlightBookId && b.id === spotlightBookId) ||
+          (spotlightSlug && b.slug === spotlightSlug)
+      )
       : undefined) ||
     books.find((b) => b.featured) ||
     books.find((b) => b.slug === "katunayake-attack-victory") ||

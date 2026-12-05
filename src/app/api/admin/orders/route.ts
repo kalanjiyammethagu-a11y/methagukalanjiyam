@@ -19,7 +19,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function isSchemaMissingError(err: any): boolean {
+function isSchemaMissingError(_err: unknown): boolean {
+  const err = (_err ?? {}) as { code?: string; message?: string };
   const code = String(err?.code || "");
   const msg = String(err?.message || "").toLowerCase();
   return (
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
     const adminSupabase = createAdminClient();
     let schemaReady = true;
 
-    let { data: orders, error } = await (adminSupabase.from("orders") as any)
+    let { data: orders, error } = await adminSupabase.from("orders")
       .select(
         `
         *,
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
 
     if (error && isSchemaMissingError(error)) {
       schemaReady = false;
-      ({ data: orders, error } = await (adminSupabase.from("orders") as any)
+      ({ data: orders, error } = await adminSupabase.from("orders")
         .select(
           `
           *,
@@ -80,7 +81,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Failed to load orders" }, { status: 500 });
     }
 
-    const normalizedOrders = (orders || []).map((o: any) => {
+    const normalizedOrders = (orders || []).map((o: Record<string, unknown> & { id: string; order_number: string; status?: string; payment_status?: string; courier_name?: string; courier?: string; tracking_id?: string; tracking_number?: string; shipment_status?: string; tracking_url?: string; shipped_at?: string; dispatched_at?: string }) => {
       const sortedEvents = Array.isArray(o.order_shipment_events)
         ? [...o.order_shipment_events].sort(
             (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
@@ -92,7 +93,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    const summaryForDupCheck = normalizedOrders.map((o: any) => ({
+    const summaryForDupCheck = normalizedOrders.map((o) => ({
       id: o.id,
       orderNumber: o.order_number,
       trackingId: o.tracking_id || o.tracking_number,
@@ -113,7 +114,7 @@ export async function GET(req: NextRequest) {
       duplicateWarnings,
       trackingSchemaReady: schemaReady,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/orders error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -129,7 +130,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
 
     // Bulk status update branch [F10]
-    if (FEATURE_FLAGS.adminOrdersBulkAndCsv && Array.isArray((body as any)?.orderIds)) {
+    if (FEATURE_FLAGS.adminOrdersBulkAndCsv && Array.isArray((body as { orderIds?: unknown })?.orderIds)) {
       const bulkParsed = adminOrderBulkUpdateSchema.safeParse(body);
       if (!bulkParsed.success) {
         return NextResponse.json(
@@ -149,12 +150,12 @@ export async function PATCH(req: NextRequest) {
       const dbStatus = requestedStatus === "shipped" ? "dispatched" : requestedStatus;
       const shipmentStatus = normalizeShipmentStatus(undefined, dbStatus, null);
 
-      const extendedPayload: Record<string, any> = {
+      const extendedPayload: Record<string, unknown> = {
         updated_at: nowIso,
         status: dbStatus,
         shipment_status: shipmentStatus,
       };
-      const legacyPayload: Record<string, any> = {
+      const legacyPayload: Record<string, unknown> = {
         updated_at: nowIso,
         status: dbStatus,
       };
@@ -167,16 +168,16 @@ export async function PATCH(req: NextRequest) {
         legacyPayload.delivered_at = nowIso;
       }
 
-      let updatedRows: any[] = [];
-      let bulkErr: any = null;
+      let updatedRows: Record<string, unknown>[] | null = [];
+      let bulkErr: { message?: string } | null = null;
 
-      ({ data: updatedRows, error: bulkErr } = await (adminSupabase.from("orders") as any)
+      ({ data: updatedRows, error: bulkErr } = await adminSupabase.from("orders")
         .update(extendedPayload)
         .in("id", orderIds)
         .select(`*, order_items (*)`));
 
       if (bulkErr && isSchemaMissingError(bulkErr)) {
-        ({ data: updatedRows, error: bulkErr } = await (adminSupabase.from("orders") as any)
+        ({ data: updatedRows, error: bulkErr } = await adminSupabase.from("orders")
           .update(legacyPayload)
           .in("id", orderIds)
           .select(`*, order_items (*)`));
@@ -189,15 +190,13 @@ export async function PATCH(req: NextRequest) {
 
       const rows = Array.isArray(updatedRows) ? updatedRows : [];
       if (rows.length > 0) {
-        const eventsPayload = rows.map((r: any) => ({
+        const eventsPayload = rows.map((r: Record<string, unknown>) => ({
           order_id: r.id,
           status: shipmentStatus,
           note: `Bulk status update (${requestedStatus}) by admin`,
           changed_by: auth.userId || null,
         }));
-        const { error: evErr } = await (
-          adminSupabase.from("order_shipment_events") as any
-        ).insert(eventsPayload);
+        const { error: evErr } = await adminSupabase.from("order_shipment_events").insert(eventsPayload);
         if (evErr && !isSchemaMissingError(evErr)) {
           console.warn("Bulk shipment events insert warning:", evErr);
         }
@@ -227,7 +226,7 @@ export async function PATCH(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     // Load current order state so updates are partial-safe and auditable
-    let { data: existingOrder, error: existingErr } = await (adminSupabase.from("orders") as any)
+    let { data: existingOrder, error: existingErr } = await adminSupabase.from("orders")
       .select(
         "id, order_number, status, payment_status, courier, courier_name, tracking_id, tracking_number, shipment_status, shipped_at, dispatched_at, delivered_at, customer_note_en, customer_note_ta, internal_note, admin_notes"
       )
@@ -235,7 +234,7 @@ export async function PATCH(req: NextRequest) {
       .maybeSingle();
 
     if (existingErr && isSchemaMissingError(existingErr)) {
-      ({ data: existingOrder, error: existingErr } = await (adminSupabase.from("orders") as any)
+      ({ data: existingOrder, error: existingErr } = await adminSupabase.from("orders")
         .select(
           "id, order_number, status, payment_status, courier, tracking_number, dispatched_at, delivered_at, customer_notes, admin_notes"
         )
@@ -323,7 +322,7 @@ export async function PATCH(req: NextRequest) {
     // Inventory restoration is handled once atomically by PostgreSQL trigger trg_orders_restore_stock
     // when transitioning into 'cancelled' or 'returned'. Avoid double-restoring via direct RPC calls.
 
-    const legacyUpdatePayload: Record<string, any> = {
+    const legacyUpdatePayload: Record<string, unknown> = {
       updated_at: nowIso,
       courier: mapCourierNameToLegacyEnum(courierName),
       tracking_number: trackingId,
@@ -342,7 +341,7 @@ export async function PATCH(req: NextRequest) {
       legacyUpdatePayload.customer_notes = customerNoteTa || customerNoteEn || null;
     }
 
-    const extendedUpdatePayload: Record<string, any> = {
+    const extendedUpdatePayload: Record<string, unknown> = {
       ...legacyUpdatePayload,
       courier_name: courierName,
       tracking_id: trackingId,
@@ -360,13 +359,15 @@ export async function PATCH(req: NextRequest) {
     const warnings: Array<{ code: string; message: string; matchingOrderNumbers: string[] }> = [];
     if (trackingId) {
       const safeTrackingFilter = trackingId.replace(/[^A-Za-z0-9-]/g, "");
-      let { data: dupCandidates, error: dupErr } = await (adminSupabase.from("orders") as any)
+      const { data: initialDupCandidates, error: initialDupErr } = await adminSupabase.from("orders")
         .select("id, order_number, tracking_id, tracking_number")
         .neq("id", input.orderId)
         .or(`tracking_id.ilike.${safeTrackingFilter},tracking_number.ilike.${safeTrackingFilter}`);
+      let dupCandidates: Array<Record<string, unknown>> | null = initialDupCandidates;
+      let dupErr = initialDupErr;
 
       if (dupErr && isSchemaMissingError(dupErr)) {
-        ({ data: dupCandidates, error: dupErr } = await (adminSupabase.from("orders") as any)
+        ({ data: dupCandidates, error: dupErr } = await adminSupabase.from("orders")
           .select("id, order_number, tracking_number")
           .neq("id", input.orderId)
           .ilike("tracking_number", trackingId));
@@ -376,7 +377,7 @@ export async function PATCH(req: NextRequest) {
         const matches = findDuplicateTrackingOrders(
           trackingId,
           input.orderId,
-          dupCandidates.map((c: any) => ({
+          (dupCandidates as Array<{ id: string; order_number: string; tracking_id?: string | null; tracking_number?: string | null }>).map((c) => ({
             id: c.id,
             orderNumber: c.order_number,
             trackingId: c.tracking_id || c.tracking_number,
@@ -395,17 +396,17 @@ export async function PATCH(req: NextRequest) {
     }
 
     // Persist order update with schema fallback if migration 020 has not yet been applied
-    let updatedOrder: any = null;
-    let updateErr: any = null;
+    let updatedOrder: Record<string, unknown> | null = null;
+    let updateErr: { message?: string; code?: string } | null = null;
 
-    ({ data: updatedOrder, error: updateErr } = await (adminSupabase.from("orders") as any)
+    ({ data: updatedOrder, error: updateErr } = await adminSupabase.from("orders")
       .update(extendedUpdatePayload)
       .eq("id", input.orderId)
       .select(`*, order_items (*)`)
       .single());
 
     if (updateErr && isSchemaMissingError(updateErr)) {
-      ({ data: updatedOrder, error: updateErr } = await (adminSupabase.from("orders") as any)
+      ({ data: updatedOrder, error: updateErr } = await adminSupabase.from("orders")
         .update(legacyUpdatePayload)
         .eq("id", input.orderId)
         .select(`*, order_items (*)`)
@@ -427,7 +428,7 @@ export async function PATCH(req: NextRequest) {
     }
     const eventNote = eventNoteParts.join(" · ");
 
-    const { error: eventErr } = await (adminSupabase.from("order_shipment_events") as any).insert({
+    const { error: eventErr } = await adminSupabase.from("order_shipment_events").insert({
       order_id: input.orderId,
       status: shipmentStatus,
       note: eventNote,
@@ -439,10 +440,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     // Fetch chronological event history to return back to admin UI
-    let events: any[] = [];
-    const { data: fetchedEvents, error: fetchEventsErr } = await (
-      adminSupabase.from("order_shipment_events") as any
-    )
+    let events: Array<Record<string, unknown>> = [];
+    const { data: fetchedEvents, error: fetchEventsErr } = await adminSupabase.from("order_shipment_events")
       .select("id, order_id, status, note, changed_by, created_at")
       .eq("order_id", input.orderId)
       .order("created_at", { ascending: true });
@@ -459,7 +458,7 @@ export async function PATCH(req: NextRequest) {
       warnings,
       message: "Order shipment tracking updated successfully",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/orders error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

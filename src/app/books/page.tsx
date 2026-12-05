@@ -49,24 +49,24 @@ export default async function BooksPage() {
   try {
     const supabase = await createClient();
     const [{ data: dbBooks }, { data: dbCategories }] = await Promise.all([
-      (supabase.from("books") as any)
+      supabase.from("books")
         .select("*, categories(name_ta, name_en, slug)")
         .eq("status", "published")
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false }),
-      (supabase.from("categories") as any)
+      supabase.from("categories")
         .select("slug, name_ta, name_en, sort_order")
         .eq("is_active", true)
         .order("sort_order", { ascending: true }),
     ]);
 
     if (dbBooks && dbBooks.length > 0) {
-      initialBooks = dbBooks.map((b: any) =>
+      initialBooks = dbBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>
         mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
       );
     }
     if (Array.isArray(dbCategories) && dbCategories.length > 0) {
-      initialCategories = dbCategories.map((c: any) => ({
+      initialCategories = dbCategories.map((c: { slug: string; name_ta: string; name_en: string }) => ({
         slug: c.slug,
         labelTa: c.name_ta || c.name_en,
         labelEn: c.name_en || c.name_ta,

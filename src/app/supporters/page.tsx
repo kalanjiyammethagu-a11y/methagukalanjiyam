@@ -46,7 +46,7 @@ export default async function SupportersPage() {
 
   try {
     const supabase = await createClient();
-    const { data, error } = await (supabase.from("supporters") as any)
+    const { data, error } = await supabase.from("supporters")
       .select("*")
       .eq("status", "published")
       .eq("is_active", true)
@@ -54,7 +54,7 @@ export default async function SupportersPage() {
       .order("created_at", { ascending: false });
 
     if (!error && data && data.length > 0) {
-      dbSupporters = data.map((row: any) => {
+      dbSupporters = data.map((row: { id: string; name?: string; name_ta?: string; name_en?: string; role_title?: string; role_ta?: string; role_en?: string; location?: string; bio?: string; bio_ta?: string; bio_en?: string; photo_url?: string; image_url?: string; website_url?: string; sort_order?: number; tagline_en?: string; tagline_ta?: string; tagline?: string; description_en?: string; description_ta?: string; description?: string; photo_alt_en?: string; photo_alt_ta?: string; avatar_alt_ta?: string; avatar_alt_en?: string; logo_or_photo_url?: string; avatar_url?: string; is_active?: boolean }) => {
         const namePair = resolveBilingualPair({ en: row.name_en, ta: row.name_ta, legacy: row.name });
         const rolePair = resolveBilingualPair({
           en: row.role_en ?? row.description_en,
@@ -63,8 +63,8 @@ export default async function SupportersPage() {
         });
         return {
           id: row.id,
-          nameTa: namePair.ta || namePair.en || row.name,
-          nameEn: namePair.en || namePair.ta || row.name,
+          nameTa: namePair.ta || namePair.en || row.name || "",
+          nameEn: namePair.en || namePair.ta || row.name || "",
           roleTa: rolePair.ta || rolePair.en || "ஆவணப் பங்களிப்பாளர்",
           roleEn: rolePair.en || rolePair.ta || "Archival Contributor",
           image: row.logo_or_photo_url || row.avatar_url || getSupabaseStorageUrl("supporters", "harvin.webp"),

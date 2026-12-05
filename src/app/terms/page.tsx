@@ -32,7 +32,7 @@ export default async function TermsPage() {
   let customTerms: EditableTermsData | null = null;
   try {
     const supabase = await createClient();
-    const { data } = await (supabase.from("site_settings") as any)
+    const { data } = await supabase.from("site_settings")
       .select("value")
       .eq("key", "terms")
       .maybeSingle();

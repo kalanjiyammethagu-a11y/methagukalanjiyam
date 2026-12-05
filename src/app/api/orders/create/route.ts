@@ -80,14 +80,15 @@ export async function POST(req: NextRequest) {
         process.env.SUPABASE_SERVICE_ROLE_KEY.includes("placeholder");
       if (!isPlaceholderDb) {
         const adminSupabase = createAdminClient();
-        const { error: cleanupErr } = await (adminSupabase as any).rpc("cancel_stale_pending_orders", {
+        const { error: cleanupErr } = await adminSupabase.rpc("cancel_stale_pending_orders", {
           p_older_than_minutes: 30,
         });
         if (cleanupErr) {
           console.warn("[orders/create] Stale pending order cleanup RPC warning:", cleanupErr.message);
         }
       }
-    } catch (cleanupEx: any) {
+    } catch (_cleanupExRaw: unknown) {
+    const cleanupEx = (_cleanupExRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       console.warn("[orders/create] Stale pending order cleanup exception:", cleanupEx?.message);
     }
 
@@ -96,7 +97,8 @@ export async function POST(req: NextRequest) {
     let summary;
     try {
       summary = await calculateOrderSummaryAsync(items, shipping_address.state);
-    } catch (calcError: any) {
+    } catch (_calcErrorRaw: unknown) {
+    const calcError = (_calcErrorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       return NextResponse.json(
         { error: calcError.message || "Failed to calculate order amount" },
         { status: 400 }
@@ -165,7 +167,7 @@ export async function POST(req: NextRequest) {
       }));
 
       // Call atomic PostgreSQL function create_order_atomic
-      const { data: rpcResult, error: rpcError } = await (adminSupabase.rpc as any)(
+      const { data: rpcResult, error: rpcError } = await adminSupabase.rpc(
         "create_order_atomic",
         {
           p_order_number: orderNumber,
@@ -205,7 +207,7 @@ export async function POST(req: NextRequest) {
       if (FEATURE_FLAGS.unguessableOrderTrackingLink) {
         try {
           const candidateToken = generateOrderTrackingToken();
-          const { data: tokenRow, error: tokenErr } = await (adminSupabase.from("orders") as any)
+          const { data: tokenRow, error: tokenErr } = await adminSupabase.from("orders")
             .select("tracking_token")
             .eq("id", orderRecord.id)
             .maybeSingle();
@@ -214,7 +216,7 @@ export async function POST(req: NextRequest) {
             if (tokenRow?.tracking_token) {
               trackingToken = String(tokenRow.tracking_token);
             } else {
-              const { error: updateTokenErr } = await (adminSupabase.from("orders") as any)
+              const { error: updateTokenErr } = await adminSupabase.from("orders")
                 .update({ tracking_token: candidateToken })
                 .eq("id", orderRecord.id);
               if (!updateTokenErr) {
@@ -239,7 +241,7 @@ export async function POST(req: NextRequest) {
     };
 
     return NextResponse.json(responsePayload, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("API /api/orders/create exception:", error);
     return NextResponse.json(
       { error: "Internal server error" },

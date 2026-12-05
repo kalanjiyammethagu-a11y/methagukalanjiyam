@@ -122,7 +122,7 @@ export interface ERPSyncQueueItem {
   lastError?: string;
   createdAt: string;
   updatedAt: string;
-  payload?: any;
+  payload?: { items?: Array<Record<string, unknown>>; erpStockEntryId?: string; [key: string]: unknown };
 }
 
 export interface ERPAuditLogEntry {
@@ -131,5 +131,5 @@ export interface ERPAuditLogEntry {
   action: "health_check" | "create_customer" | "create_sales_order" | "sync_item" | "flush_queue";
   status: "success" | "failed" | "offline_queued";
   message: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }

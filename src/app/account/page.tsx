@@ -114,13 +114,13 @@ function AccountContent() {
   const [authLoading, setAuthLoading] = React.useState(true);
 
   // Cloud Orders State
-  const [userOrders, setUserOrders] = React.useState<any[]>([]);
+  const [userOrders, setUserOrders] = React.useState<Array<{ id: string; order_number: string; status: string; payment_status?: string; total_amount?: number; created_at?: string; tracking_number?: string; tracking_id?: string; courier_name?: string; courier?: string; shipment_status?: string; tracking_url?: string; order_items?: Array<{ title: string; quantity: number; book_id?: string; price?: number }> }>>([]);
   const [ordersLoading, setOrdersLoading] = React.useState(false);
   const [reorderingOrderId, setReorderingOrderId] = React.useState<string | null>(null);
 
   // Live Catalog for Dynamic Wishlist + Cloud Saved Addresses
   const [catalogBooks, setCatalogBooks] = React.useState<BookItem[]>(allBooks);
-  const [savedAddresses, setSavedAddresses] = React.useState<any[]>([]);
+  const [savedAddresses, setSavedAddresses] = React.useState<Array<{ id: string; label?: string; full_name?: string; phone?: string; house_name?: string; street?: string; city?: string; state?: string; pincode?: string; is_default?: boolean }>>([]);
   const [savingAddress, setSavingAddress] = React.useState(false);
 
   React.useEffect(() => {
@@ -131,7 +131,7 @@ function AccountContent() {
         if (!res.ok) return;
         const data = await res.json();
         if (isMounted && Array.isArray(data?.books) && data.books.length > 0) {
-          const mapped: BookItem[] = data.books.map((b: any) => {
+          const mapped: BookItem[] = data.books.map((b: import("@/lib/book-mappers").DbBookRow) => {
             const staticMatch = allBooks.find((sb) => sb.slug === b.slug);
             const cover = resolveBookFrontCover(b, staticMatch?.image);
             const titlePair = resolveBilingualPair({
@@ -966,7 +966,7 @@ function AccountContent() {
                   </h2>
 
                   <div className="space-y-3">
-                    {userOrders.map((o: any) => {
+                    {userOrders.map((o) => {
                       const courierName = o.courier_name || o.courier || "ST Courier";
                       const trackingId = o.tracking_id || o.tracking_number;
                       const shipStatus = normalizeShipmentStatus(o.shipment_status, o.status, trackingId);
@@ -983,7 +983,7 @@ function AccountContent() {
                                 {o.order_number}
                               </span>
                               <span className="text-[11px] text-neutral-500 dark:text-zinc-400 font-mono">
-                                {new Date(o.created_at).toLocaleDateString()}
+                                {new Date(o.created_at || "").toLocaleDateString()}
                               </span>
                             </div>
                             <div className="text-right space-y-1">
@@ -998,7 +998,7 @@ function AccountContent() {
 
                           <div className="text-xs text-neutral-600 dark:text-zinc-300 font-tamil border-t border-black/5 dark:border-white/5 pt-2">
                             <p className="line-clamp-1">
-                              {o.order_items?.map((item: any) => `${item.title} (x${item.quantity})`).join(", ")}
+                              {o.order_items?.map((item) => `${item.title} (x${item.quantity})`).join(", ")}
                             </p>
                             {customerNote && (
                               <p className="text-[11px] text-neutral-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
@@ -1041,7 +1041,7 @@ function AccountContent() {
                                     onClick={async () => {
                                       setReorderingOrderId(o.id);
                                       try {
-                                        let latestCatalog: any[] = catalogBooks;
+                                        let latestCatalog: BookItem[] = catalogBooks;
                                         try {
                                           const res = await fetch("/api/books?limit=100");
                                           if (res.ok) {
@@ -1053,7 +1053,7 @@ function AccountContent() {
                                         } catch {
                                           // Fallback to loaded catalogBooks
                                         }
-                                        const plan = buildReorderPlan(o.order_items, latestCatalog);
+                                        const plan = buildReorderPlan(o.order_items || [], latestCatalog);
                                         for (const cartItem of plan.toAdd) {
                                           addToCart(cartItem);
                                         }

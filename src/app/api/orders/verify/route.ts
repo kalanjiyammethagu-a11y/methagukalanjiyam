@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
       if (!isPlaceholderDb) {
         try {
           const adminSupabase = createAdminClient();
-          await (adminSupabase.from("orders") as any)
+          await adminSupabase.from("orders")
             .update({
               payment_status: "failed",
               updated_at: new Date().toISOString(),
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
             .neq("payment_status", "partially_refunded")
             .neq("status", "cancelled");
 
-          await (adminSupabase.from("audit_logs") as any).insert({
+          await adminSupabase.from("audit_logs").insert({
             action: "payment_verification_failed",
             resource_type: "orders",
             resource_id: razorpay_order_id,
@@ -106,8 +106,8 @@ export async function POST(req: NextRequest) {
       const adminSupabase = createAdminClient();
 
       // Atomic update: only update if order is not already paid, cancelled, or refunded
-      const { data: updatedOrders, error: updateError } = await (adminSupabase
-        .from("orders") as any)
+      const { data: updatedOrders, error: updateError } = await adminSupabase
+        .from("orders")
         .update({
           payment_status: "paid",
           status: "confirmed",
@@ -133,8 +133,8 @@ export async function POST(req: NextRequest) {
 
       // If atomic update matched 0 rows, evaluate why (replay, conflict, or terminal state)
       if (!updatedOrders || updatedOrders.length === 0) {
-        const { data: existingOrder, error: orderFetchError } = await (adminSupabase
-          .from("orders") as any)
+        const { data: existingOrder, error: orderFetchError } = await adminSupabase
+          .from("orders")
           .select(
             "id, order_number, status, payment_status, razorpay_payment_id, total_amount, shipping_address, guest_phone, guest_email, order_items (*)"
           )
@@ -189,12 +189,12 @@ export async function POST(req: NextRequest) {
       }
 
       // First-time successful verification
-      const order = updatedOrders[0];
+      const order = updatedOrders[0]!;
       orderId = order.id;
       orderNumber = order.order_number;
 
       // Record audit log for successful payment confirmation
-      await (adminSupabase.from("audit_logs") as any).insert({
+      await adminSupabase.from("audit_logs").insert({
         action: "order_payment_verified",
         resource_type: "orders",
         resource_id: order.id,
@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
           customerEmail: order.guest_email,
           shippingAddress: order.shipping_address,
           totalAmount: order.total_amount || 0,
-          items: (order.order_items || []).map((it: any) => ({
+          items: (order.order_items || []).map((it: { item_code?: string; book_id?: string; title: string; price: number; quantity: number }) => ({
             book_id: it.book_id,
             title: it.title,
             price: it.price,
@@ -233,7 +233,7 @@ export async function POST(req: NextRequest) {
           let recipientEmail: string | null = order.guest_email || null;
           let trackingToken: string | null = null;
 
-          const { data: metaRow, error: metaErr } = await (adminSupabase.from("orders") as any)
+          const { data: metaRow, error: metaErr } = await adminSupabase.from("orders")
             .select("user_id, tracking_token")
             .eq("id", order.id)
             .maybeSingle();
@@ -243,7 +243,7 @@ export async function POST(req: NextRequest) {
             trackingToken = metaRow.tracking_token || null;
             resolvedUserId = metaRow.user_id || null;
           } else {
-            const { data: uidRow } = await (adminSupabase.from("orders") as any)
+            const { data: uidRow } = await adminSupabase.from("orders")
               .select("user_id")
               .eq("id", order.id)
               .maybeSingle();
@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
     };
 
     return NextResponse.json(responsePayload, { status: 200 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("API /api/orders/verify exception:", error);
     return NextResponse.json(
       { error: "Internal server error" },

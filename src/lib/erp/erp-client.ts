@@ -157,7 +157,8 @@ export class ERPNextClient {
         erpUrl: this.config.url,
         checkedAt,
       };
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       const latencyMs = Date.now() - startTime;
       const isAbort = err.name === "AbortError";
 
@@ -186,7 +187,7 @@ export class ERPNextClient {
     if (!query.phone && !query.email && !query.name) return null;
 
     try {
-      const filters: any[] = [];
+      const filters: Array<[string, string, string]> = [];
       if (query.phone) {
         filters.push(["mobile_no", "=", query.phone]);
       } else if (query.email) {
@@ -272,7 +273,7 @@ export class ERPNextClient {
   /**
    * Create Sales Order in ERPNext
    */
-  public async createSalesOrder(salesOrder: ERPSalesOrder): Promise<any> {
+  public async createSalesOrder(salesOrder: ERPSalesOrder): Promise<Record<string, unknown>> {
     const today = new Date().toISOString().split("T")[0];
 
     const payload = {
@@ -317,7 +318,7 @@ export class ERPNextClient {
   /**
    * Sync a book into ERP Item master
    */
-  public async syncItem(item: ERPItem): Promise<any> {
+  public async syncItem(item: ERPItem): Promise<Record<string, unknown>> {
     const itemCode = item.item_code.trim();
 
     // Check if item exists
@@ -484,7 +485,7 @@ export class ERPNextClient {
     warehouse: string;
     items: Array<{ item_code: string; qty: number; basic_rate?: number }>;
     remarks?: string;
-  }): Promise<any> {
+  }): Promise<Record<string, unknown>> {
     const validItems = params.items.filter((it) => it.item_code && it.qty > 0);
     if (validItems.length === 0) {
       throw new Error("No positive-quantity items provided for Stock Entry.");
@@ -537,7 +538,7 @@ export class ERPNextClient {
     warehouse: string;
     items: Array<{ item_code: string; qty: number; valuation_rate: number }>;
     remarks?: string;
-  }): Promise<{ method: "Stock Reconciliation" | "Material Receipt"; document: any }> {
+  }): Promise<{ method: "Stock Reconciliation" | "Material Receipt"; document: Record<string, unknown> }> {
     if (params.items.length === 0) {
       throw new Error("No items provided for ERP stock push.");
     }

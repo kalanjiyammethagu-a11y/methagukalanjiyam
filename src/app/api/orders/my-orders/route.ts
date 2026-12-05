@@ -8,7 +8,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function isSchemaMissingError(err: any): boolean {
+function isSchemaMissingError(_err: unknown): boolean {
+  const err = (_err ?? {}) as { code?: string; message?: string };
   const code = String(err?.code || "");
   const msg = String(err?.message || "").toLowerCase();
   return (
@@ -36,7 +37,7 @@ export async function GET(_req: NextRequest) {
     }
 
     // Explicitly project customer-safe tracking fields (NEVER select internal_note or admin_notes)
-    let { data: orders, error } = await (supabase.from("orders") as any)
+    const { data: initialOrders, error: initialOrdersError } = await supabase.from("orders")
       .select(
         `
         id,
@@ -81,9 +82,11 @@ export async function GET(_req: NextRequest) {
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(100);
+    let orders: Array<Record<string, unknown>> | null = initialOrders;
+    let error = initialOrdersError;
 
     if (error && isSchemaMissingError(error)) {
-      ({ data: orders, error } = await (supabase.from("orders") as any)
+      ({ data: orders, error } = await supabase.from("orders")
         .select(
           `
           id,
@@ -120,7 +123,7 @@ export async function GET(_req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const formattedOrders = (orders || []).map((o: any) => {
+    const formattedOrders = (orders || []).map((o: Record<string, unknown> & { id?: string; order_number?: string; courier_name?: string; courier?: string; tracking_id?: string; tracking_number?: string; shipment_status?: string; status?: string; tracking_url?: string; shipped_at?: string; dispatched_at?: string; customer_note_en?: string; customer_note_ta?: string; customer_notes?: string }) => {
       const courierName = o.courier_name || mapLegacyCourierToName(o.courier) || "ST Courier";
       const trackingId = o.tracking_id || o.tracking_number || null;
       const shipmentStatus = normalizeShipmentStatus(o.shipment_status, o.status, trackingId);
@@ -146,7 +149,7 @@ export async function GET(_req: NextRequest) {
     });
 
     return NextResponse.json({ orders: formattedOrders });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/orders/my-orders error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

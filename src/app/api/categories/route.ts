@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest) {
   try {
     try {
       const supabase = await createClient();
-      const { data: categories, error } = await (supabase.from("categories") as any)
+      const { data: categories, error } = await supabase.from("categories")
         .select("id, name_ta, name_en, description_ta, description_en, slug, sort_order")
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
@@ -36,7 +36,7 @@ export async function GET(_req: NextRequest) {
         "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/categories error:", err);
     return NextResponse.json({ categories: defaultCategories });
   }

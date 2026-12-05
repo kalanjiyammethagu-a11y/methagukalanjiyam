@@ -137,7 +137,8 @@ export function RazorpayCheckout({
         if (onSuccess) {
           onSuccess(response);
         }
-      } catch (err: any) {
+      } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
         console.error("Verification error:", err);
         setStatus("failed");
         setErrorMessage(
@@ -264,7 +265,8 @@ export function RazorpayCheckout({
       });
 
       razorpayInstance.open();
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       console.error("Failed to open Razorpay modal:", err);
       isOpeningRef.current = false;
       setStatus("failed");

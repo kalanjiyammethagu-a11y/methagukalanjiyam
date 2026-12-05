@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
             ? "*, categories!inner(name_ta, name_en, slug)"
             : "*, categories(name_ta, name_en, slug)";
 
-        let qBuilder = (supabase.from("books") as any)
+        let qBuilder = supabase.from("books")
           .select(categorySelect)
           .eq("status", "published");
 
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
       }
 
       if (!error && dbBooks && dbBooks.length > 0) {
-        const mappedBooks = dbBooks.map((b: any) =>
+        const mappedBooks = dbBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>
           mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
         );
 
@@ -123,7 +123,7 @@ export async function GET(req: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/books error:", err);
     return NextResponse.json({ error: "Failed to fetch catalog" }, { status: 500 });
   }

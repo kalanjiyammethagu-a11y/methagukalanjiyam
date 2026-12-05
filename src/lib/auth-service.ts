@@ -23,7 +23,8 @@ export {
   verifySignedToken,
 };
 
-function isSchemaMissingError(err: any): boolean {
+function isSchemaMissingError(_err: unknown): boolean {
+  const err = (_err ?? {}) as { code?: string; message?: string };
   const code = String(err?.code || "");
   const msg = String(err?.message || "").toLowerCase();
   return (
@@ -64,7 +65,7 @@ export async function recordAuthEvent(params: {
   const safeMeta = sanitizeEventMetadata(params.metadata);
 
   try {
-    const { error } = await (adminSupabase.from("auth_events") as any).insert({
+    const { error } = await adminSupabase.from("auth_events").insert({
       user_id: params.userId || null,
       email: params.email ? params.email.toLowerCase().trim() : null,
       event_type: params.eventType,
@@ -83,7 +84,7 @@ export async function recordAuthEvent(params: {
   }
 
   try {
-    await (adminSupabase.from("audit_logs") as any).insert({
+    await adminSupabase.from("audit_logs").insert({
       user_id: params.userId || null,
       action: params.eventType,
       resource_type: "auth",
@@ -122,7 +123,7 @@ async function resolveActiveChallenge(preAuthHash: string): Promise<NormalizedOt
   const adminSupabase = createAdminClient();
 
   for (const table of ["admin_otp_challenges", "admin_otp_codes"] as const) {
-    const { data, error } = await (adminSupabase.from(table) as any)
+    const { data, error } = await adminSupabase.from(table)
       .select("*")
       .eq("pre_auth_token_hash", preAuthHash)
       .is("consumed_at", null)
@@ -157,7 +158,7 @@ async function resolveActiveChallenge(preAuthHash: string): Promise<NormalizedOt
 
 async function consumeChallengeRow(table: OtpChallengeTable, id: string): Promise<boolean> {
   const adminSupabase = createAdminClient();
-  const { data } = await (adminSupabase.from(table) as any)
+  const { data } = await adminSupabase.from(table)
     .update({ consumed_at: new Date().toISOString() })
     .eq("id", id)
     .is("consumed_at", null)
@@ -189,7 +190,7 @@ export async function issueAdminOtp(userId: string, email: string): Promise<Issu
   // Invalidate prior active challenges on both tables cleanly
   for (const table of ["admin_otp_challenges", "admin_otp_codes"] as const) {
     try {
-      await (adminSupabase.from(table) as any)
+      await adminSupabase.from(table)
         .update({ consumed_at: nowIso })
         .eq("user_id", userId)
         .is("consumed_at", null);
@@ -198,7 +199,7 @@ export async function issueAdminOtp(userId: string, email: string): Promise<Issu
     }
   }
 
-  let { error } = await (adminSupabase.from("admin_otp_challenges") as any).insert({
+  let { error } = await adminSupabase.from("admin_otp_challenges").insert({
     user_id: userId,
     email: email.toLowerCase().trim(),
     otp_hash: otpHash,
@@ -211,7 +212,7 @@ export async function issueAdminOtp(userId: string, email: string): Promise<Issu
   });
 
   if (error && isSchemaMissingError(error)) {
-    ({ error } = await (adminSupabase.from("admin_otp_codes") as any).insert({
+    ({ error } = await adminSupabase.from("admin_otp_codes").insert({
       user_id: userId,
       email: email.toLowerCase().trim(),
       hashed_code: otpHash,
@@ -294,7 +295,7 @@ export async function verifyAdminOtp(
     const remaining = Math.max(0, record.max_attempts - updatedAttempts);
     const isNowLocked = remaining <= 0;
 
-    await (adminSupabase.from(record.table) as any)
+    await adminSupabase.from(record.table)
       .update({
         attempts: updatedAttempts,
         consumed_at: isNowLocked ? new Date().toISOString() : null,
@@ -395,7 +396,7 @@ export async function rotateAdminOtpChallenge(preAuthToken: string): Promise<Res
           expires_at: newExpiresAt,
         };
 
-  const { error } = await (adminSupabase.from(record.table) as any)
+  const { error } = await adminSupabase.from(record.table)
     .update(updateFields)
     .eq("id", record.id);
 
@@ -426,7 +427,7 @@ export async function issueAdminBackupCodes(userId: string): Promise<{ codes: st
   const nowIso = new Date().toISOString();
 
   // Invalidate any previously unconsumed backup codes
-  await (adminSupabase.from("admin_backup_codes") as any)
+  await adminSupabase.from("admin_backup_codes")
     .update({ used_at: nowIso })
     .eq("user_id", userId)
     .is("used_at", null);
@@ -439,7 +440,7 @@ export async function issueAdminBackupCodes(userId: string): Promise<{ codes: st
     }))
   );
 
-  const { error } = await (adminSupabase.from("admin_backup_codes") as any).insert(rows);
+  const { error } = await adminSupabase.from("admin_backup_codes").insert(rows);
   if (error) {
     throw new Error(`Failed to save admin backup codes: ${error.message}`);
   }
@@ -449,7 +450,7 @@ export async function issueAdminBackupCodes(userId: string): Promise<{ codes: st
 
 export async function getAdminBackupCodesCount(userId: string): Promise<number> {
   const adminSupabase = createAdminClient();
-  const { count, error } = await (adminSupabase.from("admin_backup_codes") as any)
+  const { count, error } = await adminSupabase.from("admin_backup_codes")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .is("used_at", null);
@@ -503,9 +504,7 @@ export async function verifyAdminBackupCode(
   const normalized = normalizeBackupCode(submittedCode);
   const candidateHash = await hashSecret(normalized);
 
-  const { data: activeCodes, error: fetchErr } = await (
-    adminSupabase.from("admin_backup_codes") as any
-  )
+  const { data: activeCodes, error: fetchErr } = await adminSupabase.from("admin_backup_codes")
     .select("id, code_hash")
     .eq("user_id", record.user_id)
     .is("used_at", null);
@@ -532,7 +531,7 @@ export async function verifyAdminBackupCode(
     const remaining = Math.max(0, record.max_attempts - updatedAttempts);
     const isNowLocked = remaining <= 0;
 
-    await (adminSupabase.from(record.table) as any)
+    await adminSupabase.from(record.table)
       .update({
         attempts: updatedAttempts,
         consumed_at: isNowLocked ? new Date().toISOString() : null,
@@ -552,7 +551,7 @@ export async function verifyAdminBackupCode(
   }
 
   // Atomic single-use consumption of the matched backup code
-  const { data: consumedCodeRow } = await (adminSupabase.from("admin_backup_codes") as any)
+  const { data: consumedCodeRow } = await adminSupabase.from("admin_backup_codes")
     .update({ used_at: new Date().toISOString() })
     .eq("id", matchedRowId)
     .is("used_at", null)
@@ -597,7 +596,7 @@ export async function createAdminSession(
   const sessionTokenHash = await hashSecret(rawToken);
   const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
 
-  await (adminSupabase.from("admin_sessions") as any).insert({
+  await adminSupabase.from("admin_sessions").insert({
     user_id: userId,
     session_token_hash: sessionTokenHash,
     ip_address: ipAddress || null,
@@ -625,7 +624,7 @@ export async function validateAdminSession(signedSessionToken: string): Promise<
   const tokenHash = await hashSecret(rawToken);
   const adminSupabase = createAdminClient();
 
-  const { data: session, error } = await (adminSupabase.from("admin_sessions") as any)
+  const { data: session, error } = await adminSupabase.from("admin_sessions")
     .select("id, expires_at, revoked_at, last_active_at")
     .eq("session_token_hash", tokenHash)
     .eq("user_id", userId)
@@ -644,7 +643,7 @@ export async function validateAdminSession(signedSessionToken: string): Promise<
     return { valid: false };
   }
 
-  await (adminSupabase.from("admin_sessions") as any)
+  await adminSupabase.from("admin_sessions")
     .update({ last_active_at: new Date().toISOString() })
     .eq("id", session.id);
 
@@ -663,7 +662,7 @@ export interface AdminAuthResult {
  * Strict fail-closed server-side admin authorization validator.
  * Rejects unverified sessions (401) and non-admin roles (403).
  */
-export async function requireAdmin(cookieOrReq: any): Promise<AdminAuthResult> {
+export async function requireAdmin(cookieOrReq: string | { cookies?: { get?: (name: string) => { value?: string } | undefined } } | null | undefined): Promise<AdminAuthResult> {
   let adminCookie: string | undefined;
 
   if (typeof cookieOrReq === "string") {
@@ -683,7 +682,7 @@ export async function requireAdmin(cookieOrReq: any): Promise<AdminAuthResult> {
 
   try {
     const adminSupabase = createAdminClient();
-    const { data: profile, error } = await (adminSupabase.from("profiles") as any)
+    const { data: profile, error } = await adminSupabase.from("profiles")
       .select("id, role")
       .eq("id", userId)
       .maybeSingle();
@@ -702,7 +701,8 @@ export async function requireAdmin(cookieOrReq: any): Promise<AdminAuthResult> {
       userId: profile.id,
       user: { id: profile.id, role: profile.role },
     };
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("[requireAdmin] Verification error:", err?.message);
     return { authorized: false, status: 403, error: "Forbidden: Authorization lookup failure" };
   }
@@ -718,7 +718,7 @@ export async function revokeAdminSession(signedSessionToken: string): Promise<vo
   const tokenHash = await hashSecret(rawToken);
   const adminSupabase = createAdminClient();
 
-  await (adminSupabase.from("admin_sessions") as any)
+  await adminSupabase.from("admin_sessions")
     .update({ revoked_at: new Date().toISOString() })
     .eq("session_token_hash", tokenHash);
 }
@@ -741,7 +741,7 @@ export async function issueUserVerificationToken(
   const adminSupabase = createAdminClient();
 
   if (cooldownSeconds > 0) {
-    const { data: latestToken } = await (adminSupabase.from("user_verification_tokens") as any)
+    const { data: latestToken } = await adminSupabase.from("user_verification_tokens")
       .select("id, created_at, consumed_at")
       .eq("user_id", userId)
       .is("consumed_at", null)
@@ -767,12 +767,12 @@ export async function issueUserVerificationToken(
   const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-  await (adminSupabase.from("user_verification_tokens") as any)
+  await adminSupabase.from("user_verification_tokens")
     .update({ consumed_at: nowIso })
     .eq("user_id", userId)
     .is("consumed_at", null);
 
-  let { error } = await (adminSupabase.from("user_verification_tokens") as any).insert({
+  let { error } = await adminSupabase.from("user_verification_tokens").insert({
     user_id: userId,
     email: email.toLowerCase().trim(),
     hashed_token: hashedToken,
@@ -782,7 +782,7 @@ export async function issueUserVerificationToken(
   });
 
   if (error && isSchemaMissingError(error)) {
-    ({ error } = await (adminSupabase.from("user_verification_tokens") as any).insert({
+    ({ error } = await adminSupabase.from("user_verification_tokens").insert({
       user_id: userId,
       email: email.toLowerCase().trim(),
       hashed_token: hashedToken,
@@ -811,7 +811,7 @@ export async function verifyUserEmailToken(rawToken: string): Promise<{
   const hashedToken = await hashSecret(rawToken.trim());
   const adminSupabase = createAdminClient();
 
-  const { data: record, error } = await (adminSupabase.from("user_verification_tokens") as any)
+  const { data: record, error } = await adminSupabase.from("user_verification_tokens")
     .select("*")
     .eq("hashed_token", hashedToken)
     .is("consumed_at", null)
@@ -823,16 +823,14 @@ export async function verifyUserEmailToken(rawToken: string): Promise<{
 
   const nowIso = new Date().toISOString();
   if (new Date(record.expires_at).getTime() < Date.now()) {
-    await (adminSupabase.from("user_verification_tokens") as any)
+    await adminSupabase.from("user_verification_tokens")
       .update({ consumed_at: nowIso })
       .eq("id", record.id);
 
     return { success: false, error: "Verification link has expired. Please request a new one." };
   }
 
-  const { data: consumedRow, error: consumeErr } = await (
-    adminSupabase.from("user_verification_tokens") as any
-  )
+  const { data: consumedRow, error: consumeErr } = await adminSupabase.from("user_verification_tokens")
     .update({ consumed_at: nowIso })
     .eq("id", record.id)
     .is("consumed_at", null)
@@ -872,7 +870,7 @@ export interface AuthUserLookupResult {
   id: string;
   email?: string;
   email_confirmed_at?: string | null;
-  user_metadata?: Record<string, any>;
+  user_metadata?: Record<string, unknown>;
 }
 
 /**
@@ -880,7 +878,7 @@ export interface AuthUserLookupResult {
  * Prefers SQL RPC `lookup_auth_user_by_email` and falls back to paginated `listUsers`.
  */
 export async function findAuthUserByEmail(
-  adminSupabase: any,
+  adminSupabase: ReturnType<typeof createAdminClient>,
   email: string
 ): Promise<AuthUserLookupResult | null> {
   const normalized = email.toLowerCase().trim();
@@ -913,7 +911,7 @@ export async function findAuthUserByEmail(
     if (listErr || !pageData?.users?.length) break;
 
     const match = pageData.users.find(
-      (u: any) => u.email?.toLowerCase() === normalized
+      (u: { email?: string | null }) => u.email?.toLowerCase() === normalized
     );
     if (match) return match as AuthUserLookupResult;
 

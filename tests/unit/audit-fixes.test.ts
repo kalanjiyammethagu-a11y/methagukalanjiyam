@@ -35,7 +35,7 @@ test("ERPNextClient.resolveWarehouse prefers company store warehouse and falls b
 
 test("ERPNextClient.pushStockReconciliation falls back to Material Receipt when Reconciliation is rejected", async () => {
   const originalFetch = globalThis.fetch;
-  const calls: Array<{ url: string; body: any }> = [];
+  const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
   try {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -84,7 +84,7 @@ test("ERPNextClient.pushStockReconciliation falls back to Material Receipt when 
 
 test("ERPNextClient.createStockEntry submits Material Issue with s_warehouse", async () => {
   const originalFetch = globalThis.fetch;
-  let capturedBody: any = null;
+  let capturedBody: Record<string, unknown> | null = null;
   try {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       capturedBody = init?.body ? JSON.parse(String(init.body)) : null;

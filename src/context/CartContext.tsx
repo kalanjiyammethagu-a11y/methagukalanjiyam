@@ -51,9 +51,9 @@ const CartContext = React.createContext<CartContextType>({
 });
 
 const CATALOG_SYNC_TTL_MS = 2 * 60 * 1000;
-let inFlightCatalogSync: Promise<any[] | null> | null = null;
+let inFlightCatalogSync: Promise<Array<Record<string, unknown>> | null> | null = null;
 
-function fetchCatalogOnce(): Promise<any[] | null> {
+function fetchCatalogOnce(): Promise<Array<Record<string, unknown>> | null> {
   if (!inFlightCatalogSync) {
     inFlightCatalogSync = fetch("/api/books?limit=100")
       .then((res) => (res.ok ? res.json() : null))
@@ -172,8 +172,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           try {
             sessionStorage.setItem("mk_cart_catalog_sync_ts", String(Date.now()));
           } catch {}
-          const liveById = new Map<string, any>();
-          const liveBySlug = new Map<string, any>();
+          const liveById = new Map<string, Record<string, unknown>>();
+          const liveBySlug = new Map<string, Record<string, unknown>>();
           for (const b of books) {
             if (b?.id) liveById.set(String(b.id), b);
             if (b?.slug) liveBySlug.set(String(b.slug), b);
@@ -214,10 +214,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                 reconciled.push({
                   ...item,
                   id: String(live.id || item.id),
-                  title: nextTitle,
-                  titleEn: nextTitleEn,
+                  title: String(nextTitle || ""),
+                  titleEn: String(nextTitleEn || ""),
                   price: livePrice,
-                  image: nextImage,
+                  image: String(nextImage || ""),
                   maxStock: liveStock,
                   quantity: clampedQty,
                 });

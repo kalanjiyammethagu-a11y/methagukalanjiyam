@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data, error: booksErr } = await (adminSupabase.from("books") as any).select(
+    const { data, error: booksErr } = await adminSupabase.from("books").select(
       "id, title, title_en, price, description, description_en, cover_image_url, cover_front"
     );
 
@@ -47,12 +47,12 @@ export async function POST(req: NextRequest) {
       price: number;
       description?: string;
       image?: string;
-    }> = (data || []).map((b: any) => ({
+    }> = (data || []).map((b: { id: string; title?: string | null; title_en?: string | null; price?: number | null; description?: string | null; description_en?: string | null; cover_image_url?: string | null; cover_front?: string | null }) => ({
       id: b.id,
-      title: b.title_en || b.title,
+      title: b.title_en || b.title || "",
       price: Number(b.price || 0),
-      description: b.description_en || b.description,
-      image: b.cover_image_url || b.cover_front,
+      description: b.description_en || b.description || undefined,
+      image: b.cover_image_url || b.cover_front || undefined,
     }));
 
     let syncedCount = 0;
@@ -71,7 +71,8 @@ export async function POST(req: NextRequest) {
           image: book.image,
         });
         syncedCount++;
-      } catch (err: any) {
+      } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
         errors.push(`${book.title}: ${err.message}`);
       }
     }
@@ -89,7 +90,8 @@ export async function POST(req: NextRequest) {
       syncedCount,
       errors: errors.slice(0, 5),
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/sync-books error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

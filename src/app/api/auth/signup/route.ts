@@ -88,7 +88,8 @@ export async function POST(req: NextRequest) {
               verifyUrl,
             });
           }
-        } catch (resendErr: any) {
+        } catch (_resendErrRaw: unknown) {
+    const resendErr = (_resendErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
           console.warn("Pending account verification resend warning:", resendErr?.message);
         }
       } else {
@@ -98,7 +99,8 @@ export async function POST(req: NextRequest) {
             to: normalizedEmail,
             loginUrl: `${appUrl}/login`,
           });
-        } catch (mailErr: any) {
+        } catch (_mailErrRaw: unknown) {
+    const mailErr = (_mailErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
           console.warn("Failed to dispatch already-registered notice:", mailErr?.message);
         }
       }
@@ -153,7 +155,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Create customer profile in public.profiles (gracefully tolerate pre-024 schemas lacking email column)
     const nowIso = new Date().toISOString();
-    let { error: profileError } = await (adminSupabase.from("profiles") as any).upsert({
+    let { error: profileError } = await adminSupabase.from("profiles").upsert({
       id: newUserId,
       email: normalizedEmail,
       full_name,
@@ -169,7 +171,7 @@ export async function POST(req: NextRequest) {
         profileError.code === "PGRST204" ||
         String(profileError.message || "").toLowerCase().includes("email"))
     ) {
-      ({ error: profileError } = await (adminSupabase.from("profiles") as any).upsert({
+      ({ error: profileError } = await adminSupabase.from("profiles").upsert({
         id: newUserId,
         full_name,
         role: "customer",
@@ -234,7 +236,8 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (_errorRaw: unknown) {
+    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("API /api/auth/signup exception:", error?.message);
     await equalizeTiming(startTime);
     return NextResponse.json(

@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: books, error: booksErr } = await (adminSupabase.from("books") as any).select(
+    const { data: books, error: booksErr } = await adminSupabase.from("books").select(
       "id, slug, title, title_en, stock"
     );
 
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: booksErr.message }, { status: 500 });
     }
 
-    const allBooksList: any[] = Array.isArray(books) ? books : [];
+    const allBooksList: Array<Record<string, unknown>> = Array.isArray(books) ? books : [];
     const results: ERPStockSyncItem[] = [];
     let matchedCount = 0;
     let updatedCount = 0;
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       const changed = previousStock !== newStock;
 
       if (changed) {
-        const { error: updateErr } = await (adminSupabase.from("books") as any)
+        const { error: updateErr } = await adminSupabase.from("books")
           .update({
             stock: newStock,
             updated_at: new Date().toISOString(),
@@ -154,7 +154,8 @@ export async function POST(req: NextRequest) {
       updatedCount,
       items: results,
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/sync-stock error:", err);
     return NextResponse.json({ error: err.message || "Failed to fetch stock from ERP" }, { status: 500 });
   }

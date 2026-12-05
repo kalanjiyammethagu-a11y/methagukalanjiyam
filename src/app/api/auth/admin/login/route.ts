@@ -18,7 +18,16 @@ export async function POST(req: NextRequest) {
   const startTime = Date.now();
 
   try {
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      await equalizeTiming(startTime);
+      return NextResponse.json(
+        { error: "Invalid JSON request body" },
+        { status: 400 }
+      );
+    }
 
     const parseResult = adminLoginStep1Schema.safeParse(body);
     if (!parseResult.success) {
@@ -71,7 +80,7 @@ export async function POST(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     // Strict admin role verification (profiles.role === 'admin')
-    const { data: profile, error: profileError } = await (adminSupabase.from("profiles") as any)
+    const { data: profile, error: profileError } = await adminSupabase.from("profiles")
       .select("role")
       .eq("id", userId)
       .maybeSingle();
@@ -201,7 +210,8 @@ export async function POST(req: NextRequest) {
     });
 
     return response;
-  } catch (error: any) {
+  } catch (_errorRaw: unknown) {
+    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("API /api/auth/admin/login exception:", error?.message);
     await equalizeTiming(startTime);
     return NextResponse.json(

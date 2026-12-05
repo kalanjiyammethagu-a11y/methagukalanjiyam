@@ -149,7 +149,7 @@ export default function CartPage() {
   );
   const [whatsappNumber, setWhatsappNumber] = React.useState(WHATSAPP_NUMBER);
   const [liveBooks, setLiveBooks] = React.useState<BookItem[]>(allBooks);
-  const [savedAddresses, setSavedAddresses] = React.useState<any[]>([]);
+  const [savedAddresses, setSavedAddresses] = React.useState<Array<{ id: string; label?: string; full_name?: string; phone?: string; house_name?: string; street?: string; city?: string; state?: string; pincode?: string; is_default?: boolean }>>([]);
   const [saveAddressToAccount, setSaveAddressToAccount] = React.useState(true);
 
   const isTa = locale === "ta";
@@ -172,7 +172,7 @@ export default function CartPage() {
         if (booksRes.ok && isMounted) {
           const bData = await booksRes.json();
           if (Array.isArray(bData?.books) && bData.books.length > 0) {
-            const mapped: BookItem[] = bData.books.map((b: any) => {
+            const mapped: BookItem[] = bData.books.map((b: import("@/lib/book-mappers").DbBookRow) => {
               const staticMatch = allBooks.find((sb) => sb.slug === b.slug);
               const cover = resolveBookFrontCover(b, staticMatch?.image);
               const titlePair = resolveBilingualPair({
@@ -612,7 +612,8 @@ export default function CartPage() {
         amount: data.amount,
         trackingToken: data.tracking_token || null,
       });
-    } catch (err: any) {
+    } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       console.error("Order creation failed:", err);
       setOrderError(
         err.message ||

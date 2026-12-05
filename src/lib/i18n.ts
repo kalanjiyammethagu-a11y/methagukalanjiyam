@@ -36,7 +36,7 @@ export function generateAsciiSlug(englishText?: string | null, fallbackPrefix = 
 }
 
 function readNonEmptyString(
-  row: Record<string, any>,
+  row: Record<string, unknown>,
   keys: string[]
 ): string | null {
   for (const key of keys) {
@@ -61,7 +61,7 @@ export function localized<T extends object>(
   defaultValue = ""
 ): string {
   if (!row || typeof row !== "object") return defaultValue;
-  const record = row as Record<string, any>;
+  const record = row as Record<string, unknown>;
 
   const enKeys = [`${field}_en`, `${field}En`];
   const taKeys = [`${field}_ta`, `${field}Ta`];
@@ -116,7 +116,7 @@ export function getLanguageCompleteness<T extends object>(
       missingTaFields: [...requiredFields],
     };
   }
-  const record = row as Record<string, any>;
+  const record = row as Record<string, unknown>;
 
   const missingEnFields: string[] = [];
   const missingTaFields: string[] = [];
@@ -175,7 +175,7 @@ export function buildBilingualSearchText<T extends object>(
   row: T,
   fields: string[]
 ): string {
-  const record = row as Record<string, any>;
+  const record = row as Record<string, unknown>;
   const parts: string[] = [];
   for (const field of fields) {
     for (const key of [field, `${field}_en`, `${field}En`, `${field}_ta`, `${field}Ta`, "slug"]) {

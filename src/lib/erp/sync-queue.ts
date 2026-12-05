@@ -15,7 +15,7 @@ import {
   ERPSalesOrder,
 } from "@/types/erp";
 
-function mapDbRowToQueueItem(row: any): ERPSyncQueueItem {
+function mapDbRowToQueueItem(row: Record<string, unknown> & { id: string; order_id?: string; order_number: string; customer_name?: string; customer_phone?: string; customer_email?: string; total_amount?: number; status?: string; attempts?: number; erp_sales_order_id?: string; erp_customer_id?: string; last_error?: string; payload?: ERPSyncQueueItem["payload"]; created_at: string; updated_at: string; synced_at?: string }): ERPSyncQueueItem {
   return {
     id: row.id,
     orderId: row.order_id || row.id,
@@ -51,7 +51,7 @@ export async function logERPAudit(
 ): Promise<void> {
   try {
     const adminSupabase = createAdminClient();
-    await (adminSupabase.from("audit_logs") as any).insert({
+    await adminSupabase.from("audit_logs").insert({
       action: `erp_${entry.action}`,
       resource_type: "erp",
       resource_id: entry.status,
@@ -68,7 +68,7 @@ export async function logERPAudit(
 
 async function upsertQueueRow(item: ERPSyncQueueItem): Promise<ERPSyncQueueItem> {
   const adminSupabase = createAdminClient();
-  const baseRow: Record<string, any> = {
+  const baseRow: Record<string, unknown> = {
     order_id: item.orderId || null,
     order_number: item.orderNumber,
     customer_name: item.customerName || null,
@@ -83,19 +83,19 @@ async function upsertQueueRow(item: ERPSyncQueueItem): Promise<ERPSyncQueueItem>
     updated_at: item.updatedAt || new Date().toISOString(),
   };
 
-  const extendedRow: Record<string, any> = {
+  const extendedRow: Record<string, unknown> = {
     ...baseRow,
     erp_customer_id: item.erpCustomerId || null,
     erp_sales_order_id: item.erpSalesOrderId || null,
   };
 
-  let { data, error } = await (adminSupabase.from("erp_sync_queue") as any)
+  let { data, error } = await adminSupabase.from("erp_sync_queue")
     .upsert(extendedRow, { onConflict: "order_number" })
     .select("*")
     .maybeSingle();
 
   if (error && (error.code === "PGRST204" || error.code === "42703")) {
-    const retry = await (adminSupabase.from("erp_sync_queue") as any)
+    const retry = await adminSupabase.from("erp_sync_queue")
       .upsert(baseRow, { onConflict: "order_number" })
       .select("*")
       .maybeSingle();
@@ -120,7 +120,7 @@ export async function enqueueOrderSync(orderPayload: {
   customerName: string;
   customerPhone?: string;
   customerEmail?: string;
-  shippingAddress?: any;
+  shippingAddress?: Record<string, unknown>;
   items: Array<{
     item_code?: string;
     book_id?: string;
@@ -131,7 +131,7 @@ export async function enqueueOrderSync(orderPayload: {
   totalAmount: number;
 }): Promise<ERPSyncQueueItem> {
   const adminSupabase = createAdminClient();
-  const { data: existingRow } = await (adminSupabase.from("erp_sync_queue") as any)
+  const { data: existingRow } = await adminSupabase.from("erp_sync_queue")
     .select("*")
     .eq("order_number", orderPayload.orderNumber)
     .maybeSingle();
@@ -237,8 +237,8 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
     const erpCustomer = await client.findOrCreateCustomer(customerPayload);
     updated.erpCustomerId = erpCustomer.name || erpCustomer.customer_name;
 
-    const rawItems: any[] = updated.payload?.items || [];
-    const salesOrderItems = rawItems.map((it: any) => ({
+    const rawItems: Array<Record<string, unknown>> = updated.payload?.items || [];
+    const salesOrderItems = rawItems.map((it: Record<string, unknown> & { item_code?: string; book_id?: string; title?: string; item_name?: string; quantity?: number; price?: number; rate?: number }) => ({
       item_code: normalizeBookItemCode(it),
       item_name: it.title || it.item_name || "Tamil Literature Book",
       qty: it.quantity || 1,
@@ -259,7 +259,7 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
     };
 
     const erpSalesOrder = await client.createSalesOrder(salesOrderPayload);
-    updated.erpSalesOrderId = erpSalesOrder.name || `SO-${updated.orderNumber}`;
+    updated.erpSalesOrderId = String(erpSalesOrder.name || `SO-${updated.orderNumber}`);
     updated.status = "synced";
     updated.lastError = undefined;
 
@@ -288,7 +288,7 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
           })),
           remarks: `Auto Stock Decrease for Website Order ${updated.orderNumber} (${updated.erpSalesOrderId})`,
         });
-        const entryId = stockEntry?.name || `SE-${updated.orderNumber}`;
+        const entryId = String(stockEntry?.name || `SE-${updated.orderNumber}`);
         updated.payload = {
           ...(updated.payload || {}),
           erpStockEntryId: entryId,
@@ -300,7 +300,8 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
           message: `Auto-decreased ERP stock for Order ${updated.orderNumber} in ${warehouse} (Stock Entry: ${entryId}).`,
           details: { orderNumber: updated.orderNumber, warehouse, erpStockEntryId: entryId },
         });
-      } catch (deductErr: any) {
+      } catch (_deductErrRaw: unknown) {
+    const deductErr = (_deductErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
         console.warn(`ERP auto stock decrease notice for ${updated.orderNumber}:`, deductErr?.message);
         await logERPAudit({
           action: "sync_item",
@@ -310,7 +311,8 @@ export async function processQueueItem(item: ERPSyncQueueItem): Promise<ERPSyncQ
         });
       }
     }
-  } catch (syncErr: any) {
+  } catch (_syncErrRaw: unknown) {
+    const syncErr = (_syncErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     updated.status = "failed";
     updated.lastError = syncErr.message || String(syncErr);
     await logERPAudit({
@@ -384,7 +386,7 @@ export async function flushERPQueue(): Promise<{
 export async function getERPQueueItems(): Promise<ERPSyncQueueItem[]> {
   try {
     const adminSupabase = createAdminClient();
-    const { data, error } = await (adminSupabase.from("erp_sync_queue") as any)
+    const { data, error } = await adminSupabase.from("erp_sync_queue")
       .select("*")
       .order("updated_at", { ascending: false })
       .limit(200);
@@ -399,19 +401,19 @@ export async function getERPQueueItems(): Promise<ERPSyncQueueItem[]> {
 export async function getERPAuditLogs(): Promise<ERPAuditLogEntry[]> {
   try {
     const adminSupabase = createAdminClient();
-    const { data, error } = await (adminSupabase.from("audit_logs") as any)
+    const { data, error } = await adminSupabase.from("audit_logs")
       .select("id, action, resource_id, metadata, created_at")
       .eq("resource_type", "erp")
       .order("created_at", { ascending: false })
       .limit(100);
 
     if (error || !Array.isArray(data)) return [];
-    return data.map((row: any) => ({
+    return data.map((row: { id: string; created_at: string; action?: string; resource_id?: string; metadata?: { status?: string; message?: string; orderNumber?: string; details?: Record<string, unknown> } }) => ({
       id: row.id,
       timestamp: row.created_at,
       action: String(row.action || "").replace(/^erp_/, "") as ERPAuditLogEntry["action"],
       status: (row.metadata?.status || row.resource_id || "success") as ERPAuditLogEntry["status"],
-      message: row.metadata?.message || row.action,
+      message: row.metadata?.message || row.action || "",
       details: row.metadata?.details || undefined,
     }));
   } catch {

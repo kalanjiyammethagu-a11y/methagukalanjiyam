@@ -172,7 +172,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                 type="button"
                 onClick={handleOpenSearch}
                 aria-label={isTa ? "நூல்களைத் தேடுக — Ctrl+K" : "Search archives — Ctrl+K"}
-                className="min-h-[44px] min-w-[38px] sm:min-w-[44px] h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/[0.16] text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] flex items-center justify-center transition-all active:scale-95 motion-reduce:active:scale-100 cursor-pointer shadow-2xs shrink-0"
+                className="min-h-[44px] min-w-[44px] h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/[0.16] text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] flex items-center justify-center transition-all active:scale-95 motion-reduce:active:scale-100 cursor-pointer shadow-2xs shrink-0"
                 title={isTa ? "தேடல் (Ctrl+K)" : "Search (Ctrl+K)"}
               >
                 <Search className="h-4 w-4 text-[var(--color-accent)] shrink-0" />
@@ -217,14 +217,14 @@ export function Header({ onOpenSearch }: HeaderProps) {
                 role="group"
                 translate="no"
                 aria-label={isTa ? "மொழித் தேர்வு" : "Language Selector"}
-                className="notranslate md:hidden flex h-9 sm:h-10 p-0.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] items-center gap-0.5 shrink-0 shadow-2xs"
+                className="notranslate md:hidden flex min-h-[44px] p-0.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] items-center gap-0.5 shrink-0 shadow-2xs"
               >
                 <button
                   type="button"
                   onClick={() => setLocale("ta")}
                   aria-pressed={isTa}
                   aria-label="தமிழுக்கு மாற்றுக"
-                  className={`min-h-[32px] h-full px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center font-tamil cursor-pointer ${isTa
+                  className={`min-h-[44px] min-w-[44px] px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center font-tamil cursor-pointer ${isTa
                     ? "bg-[var(--color-surface-card)] text-[var(--color-accent)] shadow-2xs ring-1 ring-black/5"
                     : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink-primary)]"
                     }`}
@@ -236,7 +236,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                   onClick={() => setLocale("en")}
                   aria-pressed={!isTa}
                   aria-label="Switch to English"
-                  className={`min-h-[32px] h-full px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center font-sans cursor-pointer ${!isTa
+                  className={`min-h-[44px] min-w-[44px] px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center font-sans cursor-pointer ${!isTa
                     ? "bg-[var(--color-surface-card)] text-[var(--color-accent)] shadow-2xs ring-1 ring-black/5"
                     : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink-primary)]"
                     }`}

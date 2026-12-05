@@ -62,7 +62,7 @@ import { BilingualListBadge, BilingualTabs } from "@/components/admin/BilingualT
 
 const BOOK_REQUIRED_BILINGUAL_FIELDS = ["title", "author"];
 
-function mapSupabaseBook(b: any): AdminBook {
+function mapSupabaseBook(b: import("@/lib/book-mappers").DbBookRow): AdminBook {
   const cat = b.categories || {};
   const cover = resolveBookFrontCover(b);
   const galleryImages = normalizeGalleryImages(b.gallery_images, b.cover_back, cover.url);
@@ -74,10 +74,10 @@ function mapSupabaseBook(b: any): AdminBook {
 
   return {
     id: b.id,
-    title: titlePair.ta || titlePair.en || b.title,
+    title: titlePair.ta || titlePair.en || b.title || "",
     titleTa: titlePair.ta || "",
     titleEn: titlePair.en || (b.slug ? b.slug.replace(/-/g, " ") : ""),
-    author: authorPair.ta || authorPair.en || b.author,
+    author: authorPair.ta || authorPair.en || b.author || "",
     authorTa: authorPair.ta || "",
     authorEn: authorPair.en || "",
     price: Number(b.price || 0),
@@ -101,7 +101,7 @@ function mapSupabaseBook(b: any): AdminBook {
     cmsStatus: (b.status === "draft" ? "draft" : "published") as "draft" | "published",
     stock: Number(b.stock || 0),
     slug: b.slug,
-    pages: b.pages,
+    pages: b.pages ?? undefined,
     year: String(b.published_year || b.publication_year || 2024),
     format: b.format || "Paper Back",
     language: b.language || "தமிழ்",
@@ -112,7 +112,7 @@ function mapSupabaseBook(b: any): AdminBook {
     quoteTa: b.quote_ta || "",
     descriptionTa: descPair.ta || "",
     descriptionEn: descPair.en || "",
-    status: (b.stock <= 0 ? "out_of_stock" : b.stock <= 5 ? "low_stock" : "in_stock") as BookStatus,
+    status: ((b.stock ?? 0) <= 0 ? "out_of_stock" : (b.stock ?? 0) <= 5 ? "low_stock" : "in_stock") as BookStatus,
     salesCount: b.view_count || 0,
     createdAt: b.created_at || new Date().toISOString(),
     updatedAt: b.updated_at || new Date().toISOString(),
@@ -433,10 +433,10 @@ function AdminBooksContent() {
       authorTa: authorTaVal,
       price: book.price,
       stock: book.stock,
-      publishedYear: Number((book as any).year || 2024),
+      publishedYear: Number((book as AdminBook & { year?: number | string }).year || 2024),
       pages: Number(book.pages || 0) || 120,
-      format: (book as any).format || "Paper Back",
-      language: (book as any).language || "தமிழ்",
+      format: (book as AdminBook & { format?: string }).format || "Paper Back",
+      language: (book as AdminBook & { language?: string }).language || "தமிழ்",
       categorySlug: matchedCat?.slug || book.categorySlug || "history",
       categoryTa: matchedCat?.name_ta || book.categoryTa || "History & Archives",
       categoryEn: matchedCat?.name_en || book.categoryEn || "History & Archives",
@@ -445,7 +445,7 @@ function AdminBooksContent() {
       isNewComing: Boolean(book.isNewComing),
       showOnHome: book.showOnHome ?? true,
       isSpotlight: book.id === spotlightBookId,
-      sortOrder: Number((book as any).sortOrder ?? 5),
+      sortOrder: Number((book as AdminBook & { sortOrder?: number }).sortOrder ?? 5),
       image: hasRealCover ? book.image : "",
       cover_image_path: book.coverImagePath || "",
       coverAltEn: book.coverAltEn || "",

@@ -20,7 +20,7 @@ async function updateHomeSpotlight(
   enabled: boolean
 ): Promise<string | null> {
   if (enabled) {
-    await (adminSupabase.from("site_settings") as any).upsert(
+    await adminSupabase.from("site_settings").upsert(
       {
         key: "home_spotlight",
         value: { book_id: book.id, slug: book.slug || null },
@@ -31,12 +31,12 @@ async function updateHomeSpotlight(
     return book.id;
   }
 
-  const { data: current } = await (adminSupabase.from("site_settings") as any)
+  const { data: current } = await adminSupabase.from("site_settings")
     .select("value")
     .eq("key", "home_spotlight")
     .maybeSingle();
   if (current?.value?.book_id === book.id) {
-    await (adminSupabase.from("site_settings") as any).upsert(
+    await adminSupabase.from("site_settings").upsert(
       {
         key: "home_spotlight",
         value: { book_id: null, slug: null },
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
       req.nextUrl.searchParams.get("history") === "1"
     ) {
       const bookId = req.nextUrl.searchParams.get("bookId")?.trim() || null;
-      let histQuery = (adminSupabase.from("stock_adjustments") as any)
+      let histQuery = adminSupabase.from("stock_adjustments")
         .select("id, book_id, delta, previous_stock, new_stock, reason, adjusted_by, created_at")
         .order("created_at", { ascending: false })
         .limit(50);
@@ -81,11 +81,11 @@ export async function GET(req: NextRequest) {
     }
 
     const [{ data: books, error }, { data: spotlightRow }] = await Promise.all([
-      (adminSupabase.from("books") as any)
+      adminSupabase.from("books")
         .select("*, categories (id, name_ta, name_en, slug)")
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false }),
-      (adminSupabase.from("site_settings") as any)
+      adminSupabase.from("site_settings")
         .select("value")
         .eq("key", "home_spotlight")
         .maybeSingle(),
@@ -100,13 +100,14 @@ export async function GET(req: NextRequest) {
       books: books || [],
       spotlightBookId: spotlightRow?.value?.book_id || null,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-function isMissingBookColumnError(error: any): boolean {
+function isMissingBookColumnError(_error: unknown): boolean {
+  const error = (_error ?? {}) as { code?: string; message?: string };
   const msg = String(error?.message || "");
   return (
     error?.code === "PGRST204" ||
@@ -175,7 +176,7 @@ export async function POST(req: NextRequest) {
     const coverPath = sanitizeBookStoragePath(data.cover_image_path);
     const normalizedGallery = normalizeGalleryImages(data.gallery_images, null, coverUrl);
 
-    const basePayload: Record<string, any> = {
+    const basePayload: Record<string, unknown> = {
       title: primaryTitle,
       slug: generatedSlug,
       author: primaryAuthor,
@@ -205,7 +206,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
     };
 
-    const fullPayload: Record<string, any> = {
+    const fullPayload: Record<string, unknown> = {
       ...basePayload,
       title_en: titlePair.en || null,
       title_ta: titlePair.ta || null,
@@ -223,13 +224,13 @@ export async function POST(req: NextRequest) {
       gallery_images: normalizedGallery,
     };
 
-    let { data: newBook, error } = await (adminSupabase.from("books") as any)
+    let { data: newBook, error } = await adminSupabase.from("books")
       .insert(fullPayload)
       .select("*, categories (id, name_ta, name_en, slug)")
       .single();
 
     if (error && isMissingBookColumnError(error)) {
-      const retry = await (adminSupabase.from("books") as any)
+      const retry = await adminSupabase.from("books")
         .insert(basePayload)
         .select("*, categories (id, name_ta, name_en, slug)")
         .single();
@@ -276,7 +277,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -302,20 +303,29 @@ export async function PATCH(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     // Fetch existing book to handle safe post-save storage cleanup
-    let { data: existingBook, error: existingErr } = await (adminSupabase.from("books") as any)
+    const { data: initialExistingBook, error: existingErr } = await adminSupabase.from("books")
       .select("cover_image_path, cover_image_url, cover_front, gallery_images, slug, stock")
       .eq("id", id)
       .maybeSingle();
+    let existingBook: {
+      id?: string;
+      slug?: string;
+      cover_image_path?: string | null;
+      cover_image_url?: string | null;
+      cover_front?: string | null;
+      gallery_images?: unknown;
+      stock?: number;
+    } | null = initialExistingBook;
 
     if (existingErr && isMissingBookColumnError(existingErr)) {
-      const legacyLookup = await (adminSupabase.from("books") as any)
+      const legacyLookup = await adminSupabase.from("books")
         .select("cover_image_path, cover_image_url, cover_front, slug, stock")
         .eq("id", id)
         .maybeSingle();
       existingBook = legacyLookup.data;
     }
 
-    const basePayload: Record<string, any> = {
+    const basePayload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
@@ -373,10 +383,10 @@ export async function PATCH(req: NextRequest) {
       null;
     const normalizedGallery =
       updates.gallery_images !== undefined
-        ? normalizeGalleryImages(updates.gallery_images, null, effectiveCoverUrl)
+        ? normalizeGalleryImages(updates.gallery_images, null, effectiveCoverUrl ? String(effectiveCoverUrl) : null)
         : undefined;
 
-    const fullPayload: Record<string, any> = { ...basePayload };
+    const fullPayload: Record<string, unknown> = { ...basePayload };
     if (updates.title_en !== undefined) fullPayload.title_en = updates.title_en;
     if (updates.title_ta !== undefined) fullPayload.title_ta = updates.title_ta;
     if (updates.author_en !== undefined) fullPayload.author_en = updates.author_en;
@@ -393,14 +403,14 @@ export async function PATCH(req: NextRequest) {
     if (updates.cover_alt_ta !== undefined) fullPayload.cover_alt_ta = updates.cover_alt_ta;
     if (normalizedGallery !== undefined) fullPayload.gallery_images = normalizedGallery;
 
-    let { data: updatedBook, error } = await (adminSupabase.from("books") as any)
+    let { data: updatedBook, error } = await adminSupabase.from("books")
       .update(fullPayload)
       .eq("id", id)
       .select("*, categories (id, name_ta, name_en, slug)")
       .single();
 
     if (error && isMissingBookColumnError(error)) {
-      const retry = await (adminSupabase.from("books") as any)
+      const retry = await adminSupabase.from("books")
         .update(basePayload)
         .eq("id", id)
         .select("*, categories (id, name_ta, name_en, slug)")
@@ -463,12 +473,10 @@ export async function PATCH(req: NextRequest) {
       if (delta !== 0) {
         try {
           const reason =
-            typeof (body as any)?.stock_reason === "string" && (body as any).stock_reason.trim()
-              ? String((body as any).stock_reason).trim().slice(0, 120)
+            typeof (body as { stock_reason?: string })?.stock_reason === "string" && String((body as { stock_reason?: string }).stock_reason).trim()
+              ? String((body as Record<string, unknown>).stock_reason).trim().slice(0, 120)
               : "Admin quick edit";
-          const { error: adjInsertErr } = await (
-            adminSupabase.from("stock_adjustments") as any
-          ).insert({
+          const { error: adjInsertErr } = await adminSupabase.from("stock_adjustments").insert({
             book_id: id,
             delta,
             previous_stock: previousStock,
@@ -501,7 +509,7 @@ export async function PATCH(req: NextRequest) {
       ...(spotlightBookId !== undefined ? { spotlightBookId } : {}),
       message: "Book updated successfully",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -525,26 +533,35 @@ export async function DELETE(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     // Check existing book and order history
-    let { data: existingBook, error: existingErr } = await (adminSupabase.from("books") as any)
+    const { data: initialExistingBook, error: existingErr } = await adminSupabase.from("books")
       .select("id, slug, cover_image_path, gallery_images")
       .eq("id", id)
       .maybeSingle();
+    let existingBook: {
+      id?: string;
+      slug?: string;
+      cover_image_path?: string | null;
+      cover_image_url?: string | null;
+      cover_front?: string | null;
+      gallery_images?: unknown;
+      stock?: number;
+    } | null = initialExistingBook;
 
     if (existingErr && isMissingBookColumnError(existingErr)) {
-      const legacyLookup = await (adminSupabase.from("books") as any)
+      const legacyLookup = await adminSupabase.from("books")
         .select("id, slug, cover_image_path")
         .eq("id", id)
         .maybeSingle();
       existingBook = legacyLookup.data;
     }
 
-    const { count: orderItemsCount } = await (adminSupabase.from("order_items") as any)
+    const { count: orderItemsCount } = await adminSupabase.from("order_items")
       .select("id", { count: "exact", head: true })
       .eq("book_id", id);
 
     if (orderItemsCount && orderItemsCount > 0 && !permanent) {
       // Soft-delete to draft/inactive to preserve order referential integrity
-      const { data, error } = await (adminSupabase.from("books") as any)
+      const { data, error } = await adminSupabase.from("books")
         .update({ status: "draft", is_active: false, updated_at: new Date().toISOString() })
         .eq("id", id)
         .select()
@@ -567,7 +584,7 @@ export async function DELETE(req: NextRequest) {
       });
     }
 
-    const { error } = await (adminSupabase.from("books") as any).delete().eq("id", id);
+    const { error } = await adminSupabase.from("books").delete().eq("id", id);
 
     if (error) {
       console.error("Failed to delete book:", error);
@@ -592,7 +609,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/");
 
     return NextResponse.json({ message: "Book deleted successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

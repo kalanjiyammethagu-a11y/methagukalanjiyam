@@ -43,7 +43,8 @@ export interface AdminVideoItem {
   updated_at: string;
 }
 
-function isMissingVideoColumnError(error: any): boolean {
+function isMissingVideoColumnError(_error: unknown): boolean {
+  const error = (_error ?? {}) as { code?: string; message?: string };
   const msg = String(error?.message || "");
   return (
     error?.code === "PGRST204" ||
@@ -55,7 +56,7 @@ function isMissingVideoColumnError(error: any): boolean {
   );
 }
 
-function mapSupabaseVideoRow(row: any): AdminVideoItem {
+function mapSupabaseVideoRow(row: { id: string; title?: string; title_ta?: string; title_en?: string; description?: string; description_ta?: string; description_en?: string; embed_url?: string; video_url?: string; video_source?: string; video_path?: string; thumbnail_url?: string; poster_url?: string; category?: string; duration?: string; duration_seconds?: number; sort_order?: number; is_featured?: boolean; is_active?: boolean; status?: string; slug?: string; category_en?: string; category_ta?: string; poster_alt_en?: string; poster_alt_ta?: string; poster_path?: string; file_size_bytes?: number; mime_type?: string; updated_at?: string; created_at?: string }): AdminVideoItem {
   const titlePair = resolveBilingualPair({
     en: row.title_en,
     ta: row.title_ta,
@@ -101,7 +102,7 @@ function mapSupabaseVideoRow(row: any): AdminVideoItem {
     file_size_bytes: row.file_size_bytes || undefined,
     mime_type: row.mime_type || undefined,
     sort_order: row.sort_order ?? 0,
-    status: row.status || "published",
+    status: (row.status === "draft" ? "draft" : "published") as "draft" | "published",
     is_active: Boolean(row.is_active ?? true),
     created_at: row.created_at || new Date().toISOString(),
     updated_at: row.updated_at || new Date().toISOString(),
@@ -116,7 +117,7 @@ export async function GET(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data, error } = await (adminSupabase.from("videos") as any)
+    const { data, error } = await adminSupabase.from("videos")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
@@ -126,7 +127,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ videos: (data || []).map(mapSupabaseVideoRow), usingFallback: false });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/admin/videos error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -208,13 +209,13 @@ export async function POST(req: NextRequest) {
       poster_alt_ta: val.poster_alt_ta || null,
     };
 
-    let { data: createdRow, error: insertError } = await (adminSupabase.from("videos") as any)
+    let { data: createdRow, error: insertError } = await adminSupabase.from("videos")
       .insert(fullInsert)
       .select()
       .single();
 
     if (insertError && isMissingVideoColumnError(insertError)) {
-      const retry = await (adminSupabase.from("videos") as any)
+      const retry = await adminSupabase.from("videos")
         .insert(baseInsert)
         .select()
         .single();
@@ -243,7 +244,7 @@ export async function POST(req: NextRequest) {
       { video: mapSupabaseVideoRow(createdRow), message: "Video published successfully" },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/videos error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -274,7 +275,7 @@ export async function PATCH(req: NextRequest) {
     const adminSupabase = createAdminClient();
 
     if (updates.video_path !== undefined || updates.poster_path !== undefined) {
-      const { data: existing } = await (adminSupabase.from("videos") as any)
+      const { data: existing } = await adminSupabase.from("videos")
         .select("video_path, poster_path")
         .eq("id", id)
         .maybeSingle();
@@ -290,7 +291,7 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const baseUpdates: any = {
+    const baseUpdates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
     if (updates.title || updates.title_ta || updates.title_en) {
@@ -334,7 +335,7 @@ export async function PATCH(req: NextRequest) {
       baseUpdates.is_active = updates.status === "published";
     }
 
-    const fullUpdates: any = { ...baseUpdates };
+    const fullUpdates: Record<string, unknown> = { ...baseUpdates };
     if (updates.title_en !== undefined) fullUpdates.title_en = updates.title_en;
     if (updates.title_ta !== undefined) fullUpdates.title_ta = updates.title_ta;
     if (updates.description_en !== undefined) fullUpdates.description_en = updates.description_en;
@@ -344,14 +345,14 @@ export async function PATCH(req: NextRequest) {
     if (updates.poster_alt_en !== undefined) fullUpdates.poster_alt_en = updates.poster_alt_en;
     if (updates.poster_alt_ta !== undefined) fullUpdates.poster_alt_ta = updates.poster_alt_ta;
 
-    let { data: updatedRow, error: updErr } = await (adminSupabase.from("videos") as any)
+    let { data: updatedRow, error: updErr } = await adminSupabase.from("videos")
       .update(fullUpdates)
       .eq("id", id)
       .select()
       .maybeSingle();
 
     if (updErr && isMissingVideoColumnError(updErr)) {
-      const retry = await (adminSupabase.from("videos") as any)
+      const retry = await adminSupabase.from("videos")
         .update(baseUpdates)
         .eq("id", id)
         .select()
@@ -383,7 +384,7 @@ export async function PATCH(req: NextRequest) {
       video: mapSupabaseVideoRow(updatedRow),
       message: "Video updated successfully",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/admin/videos error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -404,7 +405,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     const adminSupabase = createAdminClient();
-    const { data: existing } = await (adminSupabase.from("videos") as any)
+    const { data: existing } = await adminSupabase.from("videos")
       .select("video_path, poster_path")
       .eq("id", id)
       .maybeSingle();
@@ -416,7 +417,7 @@ export async function DELETE(req: NextRequest) {
       await deleteAdminAsset("video-posters", existing.poster_path);
     }
 
-    const { error: deleteErr } = await (adminSupabase.from("videos") as any).delete().eq("id", id);
+    const { error: deleteErr } = await adminSupabase.from("videos").delete().eq("id", id);
     if (deleteErr) {
       return NextResponse.json(
         { error: deleteErr.message || "Failed to delete video from Supabase." },
@@ -430,7 +431,7 @@ export async function DELETE(req: NextRequest) {
     } catch {}
 
     return NextResponse.json({ success: true, message: "Video deleted successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/admin/videos error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

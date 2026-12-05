@@ -52,19 +52,19 @@ async function handleCleanup(req: NextRequest) {
     Math.min(1440, Number(req.nextUrl.searchParams.get("minutes") || 30) || 30)
   );
 
-  const { data: cancelledCount, error } = await (adminSupabase as any).rpc(
+  const { data: cancelledCount, error } = await adminSupabase.rpc(
     "cancel_stale_pending_orders",
     { p_older_than_minutes: olderThanMinutes }
   );
 
   if (error) {
     console.error("cancel_stale_pending_orders cron error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to clean up stale orders" }, { status: 500 });
   }
 
   const count = Number(cancelledCount || 0);
   if (count > 0) {
-    await (adminSupabase.from("audit_logs") as any).insert({
+    await adminSupabase.from("audit_logs").insert({
       action: "cron_cancelled_stale_pending_orders",
       resource_type: "orders",
       metadata: {

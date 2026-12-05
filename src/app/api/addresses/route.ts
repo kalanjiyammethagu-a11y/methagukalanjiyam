@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized. Please log in to view addresses." }, { status: 401 });
     }
 
-    const { data: addresses, error } = await (supabase.from("addresses") as any)
+    const { data: addresses, error } = await supabase.from("addresses")
       .select("*")
       .eq("user_id", user.id)
       .order("is_default", { ascending: false })
@@ -37,7 +37,7 @@ export async function GET(_req: NextRequest) {
     }
 
     return NextResponse.json({ addresses: addresses || [] });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("GET /api/addresses error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -86,12 +86,12 @@ export async function POST(req: NextRequest) {
 
     // If new address is set as default, unset existing default addresses for this user
     if (is_default) {
-      await (supabase.from("addresses") as any)
+      await supabase.from("addresses")
         .update({ is_default: false })
         .eq("user_id", user.id);
     }
 
-    const { data: newAddress, error } = await (supabase.from("addresses") as any)
+    const { data: newAddress, error } = await supabase.from("addresses")
       .insert({
         user_id: user.id,
         label: label || "Home",
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ address: newAddress, message: "Address saved successfully" }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/addresses error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -153,12 +153,12 @@ export async function PATCH(req: NextRequest) {
     const { id, is_default, ...updates } = parsed.data;
 
     if (is_default) {
-      await (supabase.from("addresses") as any)
+      await supabase.from("addresses")
         .update({ is_default: false })
         .eq("user_id", user.id);
     }
 
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
@@ -174,7 +174,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.pincode !== undefined) payload.pincode = updates.pincode;
     if (updates.country !== undefined) payload.country = updates.country;
 
-    const { data: updatedAddress, error } = await (supabase.from("addresses") as any)
+    const { data: updatedAddress, error } = await supabase.from("addresses")
       .update(payload)
       .eq("id", id)
       .eq("user_id", user.id)
@@ -187,7 +187,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ address: updatedAddress, message: "Address updated successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("PATCH /api/addresses error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -212,7 +212,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Address ID is required" }, { status: 400 });
     }
 
-    const { error } = await (supabase.from("addresses") as any)
+    const { error } = await supabase.from("addresses")
       .delete()
       .eq("id", id)
       .eq("user_id", user.id);
@@ -223,7 +223,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     return NextResponse.json({ message: "Address deleted successfully" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("DELETE /api/addresses error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

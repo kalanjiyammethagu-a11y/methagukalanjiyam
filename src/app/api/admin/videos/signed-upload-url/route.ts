@@ -27,7 +27,8 @@ export async function POST(req: NextRequest) {
     const result = await generateSignedVideoUploadUrl(mimeType, sizeBytes);
 
     return NextResponse.json(result, { status: 200 });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/videos/signed-upload-url error:", err);
     return NextResponse.json(
       { error: err.message || "Failed to generate signed video upload URL" },

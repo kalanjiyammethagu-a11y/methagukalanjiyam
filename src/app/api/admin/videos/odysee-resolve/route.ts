@@ -110,7 +110,8 @@ export async function POST(req: NextRequest) {
           claimName = String(claim.name || "").trim();
         }
       }
-    } catch (rpcErr: any) {
+    } catch (_rpcErrRaw: unknown) {
+    const rpcErr = (_rpcErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       console.warn(
         "[POST /api/admin/videos/odysee-resolve] Metadata resolve warning:",
         rpcErr?.message
@@ -135,7 +136,8 @@ export async function POST(req: NextRequest) {
             }
           }
         }
-      } catch (thumbErr: any) {
+      } catch (_thumbErrRaw: unknown) {
+    const thumbErr = (_thumbErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
         console.warn(
           "[POST /api/admin/videos/odysee-resolve] Thumbnail cache warning:",
           thumbErr?.message
@@ -157,7 +159,7 @@ export async function POST(req: NextRequest) {
       posterPath,
       externalThumbnailUrl: externalThumb || undefined,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST /api/admin/videos/odysee-resolve error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

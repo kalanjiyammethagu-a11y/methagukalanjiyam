@@ -147,13 +147,13 @@ export interface CalculatedOrderSummary {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function mapDbBookRowForOrder(row: any): BookItem {
+function mapDbBookRowForOrder(row: import("@/lib/book-mappers").DbBookRow): BookItem {
   return {
     id: row.id,
-    title: row.title,
-    titleEn: row.title_en || row.title,
-    author: row.author,
-    authorEn: row.author_en || row.author,
+    title: row.title || "",
+    titleEn: row.title_en || row.title || "",
+    author: row.author || "",
+    authorEn: row.author_en || row.author || "",
     price: Number(row.price),
     discountPrice: row.discount_price ? Number(row.discount_price) : null,
     categoryTa: "வரலாறு",
@@ -232,10 +232,10 @@ export async function calculateOrderSummaryAsync(
     const uuidList = rawIds.filter((id) => UUID_REGEX.test(id));
     const slugList = rawIds.filter((id) => !UUID_REGEX.test(id));
 
-    const queries: Array<Promise<{ data: any[] | null; error: any }>> = [];
+    const queries: Array<PromiseLike<{ data: Array<{ id: string; slug: string; [key: string]: unknown }> | null; error: { message?: string } | null }>> = [];
     if (uuidList.length > 0) {
       queries.push(
-        (adminSupabase.from("books") as any)
+        adminSupabase.from("books")
           .select("*")
           .eq("status", "published")
           .in("id", uuidList)
@@ -243,7 +243,7 @@ export async function calculateOrderSummaryAsync(
     }
     if (slugList.length > 0) {
       queries.push(
-        (adminSupabase.from("books") as any)
+        adminSupabase.from("books")
           .select("*")
           .eq("status", "published")
           .in("slug", slugList)

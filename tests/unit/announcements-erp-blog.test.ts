@@ -113,7 +113,7 @@ test("fetchActiveAnnouncements gracefully falls back cleanly to site_settings an
           select() { return this; },
           eq() { return this; },
           order() { return this; },
-          then(resolve: any) {
+          then(resolve: (val: unknown) => unknown) {
             resolve({ data: null, error: { code: "42P01", message: "missing" } });
           },
         };

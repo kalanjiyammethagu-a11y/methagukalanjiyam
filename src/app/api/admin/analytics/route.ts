@@ -13,13 +13,13 @@ export async function GET(req: NextRequest) {
 
     const adminSupabase = createAdminClient();
     const [ordersRes, booksRes] = await Promise.all([
-      (adminSupabase.from("orders") as any)
+      adminSupabase.from("orders")
         .select(
           "id, order_number, total_amount, status, payment_status, courier, courier_name, shipping_address, shipping_fee, created_at, order_items (book_id, title, price, quantity, line_total)"
         )
         .order("created_at", { ascending: false })
         .limit(2000),
-      (adminSupabase.from("books") as any)
+      adminSupabase.from("books")
         .select("id, categories (name_en, name_ta, slug)")
         .limit(500),
     ]);
@@ -33,11 +33,26 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Failed to load catalog analytics" }, { status: 500 });
     }
 
-    const orders: any[] = ordersRes.data || [];
-    const books: any[] = booksRes.data || [];
+    const orders: Array<{
+      total_amount?: number;
+      shipping_fee?: number;
+      status?: string;
+      payment_status?: string;
+      created_at?: string;
+      shipping_address?: { state?: string } | null;
+      courier_name?: string | null;
+      courier?: string | null;
+      order_items?: Array<{ book_id?: string; quantity?: number; line_total?: number; price?: number }>;
+    }> = ordersRes.data || [];
+    const books: Array<{
+      id: string;
+      stock?: number;
+      categories?: { name_en?: string; name_ta?: string; slug?: string } | Array<{ name_en?: string; name_ta?: string; slug?: string }> | null;
+    }> = booksRes.data || [];
     const categoryByBookId = new Map<string, string>();
     for (const b of books) {
-      const catName = b.categories?.name_en || b.categories?.name_ta || "Uncategorized";
+      const cat = Array.isArray(b.categories) ? b.categories[0] : b.categories;
+      const catName = cat?.name_en || cat?.name_ta || "Uncategorized";
       categoryByBookId.set(b.id, catName);
     }
 
@@ -105,7 +120,8 @@ export async function GET(req: NextRequest) {
       categoriesData,
       regionalData,
     });
-  } catch (err: any) {
+  } catch (_errRaw: unknown) {
+    const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/analytics error:", err);
     return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
   }

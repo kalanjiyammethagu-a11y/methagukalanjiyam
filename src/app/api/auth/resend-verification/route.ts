@@ -87,7 +87,8 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (_errorRaw: unknown) {
+    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("API /api/auth/resend-verification exception:", error?.message);
     return NextResponse.json(
       { error: "Failed to process verification email request" },

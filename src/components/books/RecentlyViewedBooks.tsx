@@ -77,9 +77,9 @@ export function RecentlyViewedBooks({ currentSlug }: { currentSlug: string }) {
       .then((data) => {
         if (!active || !Array.isArray(data?.books)) return;
         const resolved = displaySlugs
-          .map((slug) => data.books.find((b: any) => b?.slug === slug))
+          .map((slug) => data.books.find((b: import("@/lib/book-mappers").DbBookRow) => b?.slug === slug))
           .filter(Boolean)
-          .map((b: any): BookCardData => {
+          .map((b: import("@/lib/book-mappers").DbBookRow): BookCardData => {
             const cover = resolveBookFrontCover(b);
             return {
               id: String(b.id),

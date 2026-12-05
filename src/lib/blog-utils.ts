@@ -111,7 +111,7 @@ export function matchesArticleCategory(
  * Extracts body, author, and category strings from legacy `blogs` table rows where
  * content may be JSON `{ html }`, `{ body, body_en, body_ta }`, or a plain string.
  */
-export function normalizeLegacyBlogRow(legacyPost: Record<string, any>): Record<string, any> {
+export function normalizeLegacyBlogRow(legacyPost: Record<string, unknown>): Record<string, unknown> {
   const content = legacyPost?.content;
   let contentBody = "";
   let contentBodyEn: string | null = null;
@@ -124,17 +124,18 @@ export function normalizeLegacyBlogRow(legacyPost: Record<string, any>): Record<
   if (typeof content === "string") {
     contentBody = content;
   } else if (content && typeof content === "object") {
-    contentBodyEn = typeof content.body_en === "string" ? content.body_en : null;
-    contentBodyTa = typeof content.body_ta === "string" ? content.body_ta : null;
-    contentAuthorEn = typeof content.author_en === "string" ? content.author_en : null;
-    contentAuthorTa = typeof content.author_ta === "string" ? content.author_ta : null;
-    contentCategoryEn = typeof content.category_en === "string" ? content.category_en : null;
-    contentCategoryTa = typeof content.category_ta === "string" ? content.category_ta : null;
+    const c = content as Record<string, unknown>;
+    contentBodyEn = typeof c.body_en === "string" ? c.body_en : null;
+    contentBodyTa = typeof c.body_ta === "string" ? c.body_ta : null;
+    contentAuthorEn = typeof c.author_en === "string" ? c.author_en : null;
+    contentAuthorTa = typeof c.author_ta === "string" ? c.author_ta : null;
+    contentCategoryEn = typeof c.category_en === "string" ? c.category_en : null;
+    contentCategoryTa = typeof c.category_ta === "string" ? c.category_ta : null;
     contentBody =
-      (typeof content.html === "string" && content.html) ||
+      (typeof c.html === "string" && c.html) ||
       contentBodyTa ||
       contentBodyEn ||
-      (typeof content.body === "string" && content.body) ||
+      (typeof c.body === "string" && c.body) ||
       "";
   }
 
@@ -156,7 +157,7 @@ export function normalizeLegacyBlogRow(legacyPost: Record<string, any>): Record<
       (Array.isArray(legacyPost.keywords) && legacyPost.keywords[0]) ??
       null,
     category_ta: legacyPost.category_ta ?? contentCategoryTa ?? null,
-    cover_image_url: resolveBlogCoverUrl(legacyPost.cover_image_url || legacyPost.cover_image),
+    cover_image_url: resolveBlogCoverUrl((legacyPost.cover_image_url || legacyPost.cover_image) as string | null | undefined),
     seo_title: legacyPost.meta_title || legacyPost.title,
     seo_description: legacyPost.meta_description || legacyPost.excerpt,
     status:
@@ -173,31 +174,32 @@ export function normalizeLegacyBlogRow(legacyPost: Record<string, any>): Record<
  * ordered newest-first (`created_at DESC`, then `published_at DESC`).
  */
 export function mergeBlogPostsAndLegacyBlogs(
-  blogPosts: Record<string, any>[] = [],
-  legacyBlogs: Record<string, any>[] = []
-): Record<string, any>[] {
+  blogPosts: Record<string, unknown>[] = [],
+  legacyBlogs: Record<string, unknown>[] = []
+): Record<string, unknown>[] {
   const seenSlugs = new Set<string>();
-  const merged: Record<string, any>[] = [];
+  const merged: Record<string, unknown>[] = [];
 
   for (const post of blogPosts) {
     if (!post) continue;
-    if (post.slug) seenSlugs.add(post.slug);
+    if (typeof post.slug === "string" && post.slug) seenSlugs.add(post.slug);
     merged.push({
       ...post,
-      cover_image_url: resolveBlogCoverUrl(post.cover_image_url || post.cover_image),
+      cover_image_url: resolveBlogCoverUrl((post.cover_image_url || post.cover_image) as string | null | undefined),
     });
   }
 
   for (const legacy of legacyBlogs) {
     if (!legacy) continue;
-    if (legacy.slug && seenSlugs.has(legacy.slug)) continue;
-    if (legacy.slug) seenSlugs.add(legacy.slug);
+    const legSlug = typeof legacy.slug === "string" ? legacy.slug : "";
+    if (legSlug && seenSlugs.has(legSlug)) continue;
+    if (legSlug) seenSlugs.add(legSlug);
     merged.push(normalizeLegacyBlogRow(legacy));
   }
 
   merged.sort((a, b) => {
-    const aTime = new Date(a.created_at || a.published_at || 0).getTime();
-    const bTime = new Date(b.created_at || b.published_at || 0).getTime();
+    const aTime = new Date(String(a.created_at || a.published_at || 0)).getTime();
+    const bTime = new Date(String(b.created_at || b.published_at || 0)).getTime();
     return bTime - aTime;
   });
 
