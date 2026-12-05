@@ -290,7 +290,7 @@ export function Header({ onOpenSearch }: HeaderProps) {
                     : undefined
                 }
                 className={cn(
-                  "min-h-[44px] min-w-[38px] sm:min-w-[44px] h-9 sm:h-10 px-2 sm:px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all active:scale-95 shrink-0 shadow-2xs",
+                  "min-h-[44px] min-w-[44px] h-9 sm:h-10 px-2 sm:px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all active:scale-95 shrink-0 shadow-2xs",
                   pathname?.startsWith("/account") || pathname === "/login" || pathname === "/signup"
                     ? "bg-[var(--color-accent-light)] border-[var(--color-accent)]/40 text-[var(--color-accent)]"
                     : "bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border-black/[0.08] dark:border-white/[0.1] text-[var(--color-ink-primary)]"
