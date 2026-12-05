@@ -14,6 +14,40 @@ import { FEATURE_FLAGS } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
+async function updateHomeSpotlight(
+  adminSupabase: ReturnType<typeof createAdminClient>,
+  book: { id: string; slug?: string | null },
+  enabled: boolean
+): Promise<string | null> {
+  if (enabled) {
+    await (adminSupabase.from("site_settings") as any).upsert(
+      {
+        key: "home_spotlight",
+        value: { book_id: book.id, slug: book.slug || null },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" }
+    );
+    return book.id;
+  }
+
+  const { data: current } = await (adminSupabase.from("site_settings") as any)
+    .select("value")
+    .eq("key", "home_spotlight")
+    .maybeSingle();
+  if (current?.value?.book_id === book.id) {
+    await (adminSupabase.from("site_settings") as any).upsert(
+      {
+        key: "home_spotlight",
+        value: { book_id: null, slug: null },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" }
+    );
+  }
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAdmin(req);
@@ -46,17 +80,26 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ adjustments: adjRows || [], schemaReady: true });
     }
 
-    const { data: books, error } = await (adminSupabase.from("books") as any)
-      .select("*, categories (id, name_ta, name_en, slug)")
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: false });
+    const [{ data: books, error }, { data: spotlightRow }] = await Promise.all([
+      (adminSupabase.from("books") as any)
+        .select("*, categories (id, name_ta, name_en, slug)")
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false }),
+      (adminSupabase.from("site_settings") as any)
+        .select("value")
+        .eq("key", "home_spotlight")
+        .maybeSingle(),
+    ]);
 
     if (error) {
       console.error("Failed to fetch admin books:", error);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ books: books || [] });
+    return NextResponse.json({
+      books: books || [],
+      spotlightBookId: spotlightRow?.value?.book_id || null,
+    });
   } catch (err: any) {
     console.error("GET /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -214,12 +257,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    let spotlightBookId: string | undefined;
+    if (data.is_spotlight === true && newBook?.id) {
+      await updateHomeSpotlight(adminSupabase, newBook, true);
+      spotlightBookId = newBook.id;
+    }
+
     // Invalidate public caches
     revalidatePath("/books");
     revalidatePath(`/books/${generatedSlug}`);
     revalidatePath("/");
 
-    return NextResponse.json({ book: newBook, message: "Book created successfully" }, { status: 201 });
+    return NextResponse.json(
+      {
+        book: newBook,
+        ...(spotlightBookId ? { spotlightBookId } : {}),
+        message: "Book created successfully",
+      },
+      { status: 201 }
+    );
   } catch (err: any) {
     console.error("POST /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -429,13 +485,22 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    let spotlightBookId: string | null | undefined;
+    if (updates.is_spotlight !== undefined && updatedBook?.id) {
+      spotlightBookId = await updateHomeSpotlight(adminSupabase, updatedBook, Boolean(updates.is_spotlight));
+    }
+
     // Invalidate public caches
     revalidatePath("/books");
     if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
     if (updatedBook?.slug) revalidatePath(`/books/${updatedBook.slug}`);
     revalidatePath("/");
 
-    return NextResponse.json({ book: updatedBook, message: "Book updated successfully" });
+    return NextResponse.json({
+      book: updatedBook,
+      ...(spotlightBookId !== undefined ? { spotlightBookId } : {}),
+      message: "Book updated successfully",
+    });
   } catch (err: any) {
     console.error("PATCH /api/admin/books error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

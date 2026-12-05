@@ -90,14 +90,23 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   let books: BookItem[] = allBooks;
+  let allPublishedBooks: BookItem[] = allBooks;
+  let spotlightBookId: string | null = null;
+  let spotlightSlug: string | null = null;
   let blogPosts: BlogPostSlideSource[] = [];
   let displayCategories = defaultHomeCategories;
   let announcements: AnnouncementItem[] = DEFAULT_ANNOUNCEMENTS;
 
   try {
     const supabase = await createClient();
-    const [{ data: dbBooks }, { data: dbPosts }, { data: legacyBlogs }, { data: dbCategories }, liveAnnouncements] =
-      await Promise.all([
+    const [
+      { data: dbBooks },
+      { data: dbPosts },
+      { data: legacyBlogs },
+      { data: dbCategories },
+      liveAnnouncements,
+      { data: spotlightSetting },
+    ] = await Promise.all([
         (supabase.from("books") as any)
           .select("*, categories(name_ta, name_en, slug)")
           .eq("status", "published")
@@ -115,11 +124,20 @@ export default async function HomePage() {
           .eq("is_active", true)
           .order("sort_order", { ascending: true }),
         fetchActiveAnnouncements(supabase),
+        (supabase.from("site_settings") as any)
+          .select("value")
+          .eq("key", "home_spotlight")
+          .maybeSingle(),
       ]);
 
     announcements = liveAnnouncements;
+    spotlightBookId = spotlightSetting?.value?.book_id || null;
+    spotlightSlug = spotlightSetting?.value?.slug || null;
 
     if (dbBooks && dbBooks.length > 0) {
+      allPublishedBooks = dbBooks.map((b: any) =>
+        mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
+      );
       const homeBooks = dbBooks.filter((b: any) => b.show_on_home !== false);
       const sourceBooks = homeBooks.length > 0 ? homeBooks : dbBooks;
       books = sourceBooks.map((b: any) =>
@@ -164,6 +182,13 @@ export default async function HomePage() {
       : defaultHeroSlides;
 
   const spotlightBook =
+    (spotlightBookId || spotlightSlug
+      ? allPublishedBooks.find(
+          (b) =>
+            (spotlightBookId && b.id === spotlightBookId) ||
+            (spotlightSlug && b.slug === spotlightSlug)
+        )
+      : undefined) ||
     books.find((b) => b.featured) ||
     books.find((b) => b.slug === "katunayake-attack-victory") ||
     books[0];

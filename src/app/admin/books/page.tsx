@@ -182,6 +182,8 @@ function AdminBooksContent() {
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [categoriesList, setCategoriesList] = React.useState<AdminCategoryItem[]>([]);
   const [togglingFeaturedId, setTogglingFeaturedId] = React.useState<string | null>(null);
+  const [spotlightBookId, setSpotlightBookId] = React.useState<string | null>(null);
+  const [settingSpotlightId, setSettingSpotlightId] = React.useState<string | null>(null);
   const [inlineDrafts, setInlineDrafts] = React.useState<
     Record<string, { price: string; stock: string }>
   >({});
@@ -264,6 +266,7 @@ function AdminBooksContent() {
     isFeatured: false,
     isNewComing: false,
     showOnHome: true,
+    isSpotlight: false,
     sortOrder: 5,
     image: "",
     cover_image_path: "",
@@ -297,6 +300,7 @@ function AdminBooksContent() {
         const data = await res.json();
         if (data.books && Array.isArray(data.books)) {
           setBooks(data.books.map(mapSupabaseBook));
+          setSpotlightBookId(data.spotlightBookId || null);
           setUsingFallback(false);
           setLoading(false);
           return;
@@ -357,6 +361,7 @@ function AdminBooksContent() {
       isFeatured: false,
       isNewComing: false,
       showOnHome: true,
+      isSpotlight: false,
       sortOrder: 5,
       image: "",
       cover_image_path: "",
@@ -439,6 +444,7 @@ function AdminBooksContent() {
       isFeatured: Boolean(book.isFeatured),
       isNewComing: Boolean(book.isNewComing),
       showOnHome: book.showOnHome ?? true,
+      isSpotlight: book.id === spotlightBookId,
       sortOrder: Number((book as any).sortOrder ?? 5),
       image: hasRealCover ? book.image : "",
       cover_image_path: book.coverImagePath || "",
@@ -866,6 +872,7 @@ function AdminBooksContent() {
       is_featured: Boolean(formData.isFeatured),
       is_new_coming: Boolean(formData.isNewComing),
       show_on_home: Boolean(formData.showOnHome),
+      is_spotlight: Boolean(formData.isSpotlight),
       sort_order: Number(formData.sortOrder ?? 5),
       ...(cleanCoverUrl && cleanCoverUrl !== BOOK_PLACEHOLDER_IMAGE
         ? {
@@ -894,6 +901,9 @@ function AdminBooksContent() {
 
         if (res.ok) {
           const data = await res.json();
+          if (data.spotlightBookId !== undefined) {
+            setSpotlightBookId(data.spotlightBookId);
+          }
           const savedBook = data.book ? mapSupabaseBook(data.book) : null;
           setBooks((prev) =>
             prev.map((b) =>
@@ -947,6 +957,7 @@ function AdminBooksContent() {
 
         if (res.ok) {
           const data = await res.json();
+          if (data.spotlightBookId) setSpotlightBookId(data.spotlightBookId);
           if (data.book) setBooks((prev) => [mapSupabaseBook(data.book), ...prev]);
           showToast("New book added to catalog.");
           setIsModalOpen(false);
@@ -1000,6 +1011,36 @@ function AdminBooksContent() {
       showToast("Network error updating Best Seller flag.");
     } finally {
       setTogglingFeaturedId(null);
+    }
+  };
+
+  const handleSetPrimarySpotlight = async (book: AdminBook) => {
+    const nextSpotlight = spotlightBookId !== book.id;
+    setSettingSpotlightId(book.id);
+    try {
+      const res = await fetch("/api/admin/books", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: book.id,
+          is_spotlight: nextSpotlight,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSpotlightBookId(nextSpotlight ? book.id : null);
+        showToast(
+          nextSpotlight
+            ? `"${book.titleTa || book.titleEn}" முதன்மை ஆவண நூலாக மாற்றப்பட்டது (Primary Spotlight).`
+            : "Primary Spotlight selection cleared."
+        );
+      } else {
+        showToast(data.error || "Failed to update Primary Spotlight book.");
+      }
+    } catch {
+      showToast("Network error updating Primary Spotlight book.");
+    } finally {
+      setSettingSpotlightId(null);
     }
   };
 
@@ -1608,27 +1649,45 @@ function AdminBooksContent() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <button
-                        type="button"
-                        disabled={togglingFeaturedId === book.id}
-                        onClick={() => handleToggleFeatured(book)}
-                        aria-pressed={Boolean(book.isFeatured)}
-                        title={
-                          book.isFeatured
-                            ? "Click to remove Best Seller flag"
-                            : "Click to flag as Best Seller"
-                        }
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${book.isFeatured
-                          ? "bg-amber-50 text-amber-800 border-amber-300 shadow-2xs hover:bg-amber-100"
-                          : "bg-white text-gray-500 border-gray-200 hover:border-amber-300 hover:text-amber-700"
-                          }`}
-                      >
-                        <Star
-                          className={`h-3 w-3 ${book.isFeatured ? "fill-amber-500 text-amber-500" : "text-gray-400"
+                      <div className="flex flex-col items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={togglingFeaturedId === book.id}
+                          onClick={() => handleToggleFeatured(book)}
+                          aria-pressed={Boolean(book.isFeatured)}
+                          title={
+                            book.isFeatured
+                              ? "Click to remove Best Seller flag"
+                              : "Click to flag as Best Seller"
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${book.isFeatured
+                            ? "bg-amber-50 text-amber-800 border-amber-300 shadow-2xs hover:bg-amber-100"
+                            : "bg-white text-gray-500 border-gray-200 hover:border-amber-300 hover:text-amber-700"
                             }`}
-                        />
-                        <span>{book.isFeatured ? "Best Seller" : "Flag"}</span>
-                      </button>
+                        >
+                          <Star
+                            className={`h-3 w-3 ${book.isFeatured ? "fill-amber-500 text-amber-500" : "text-gray-400"
+                              }`}
+                          />
+                          <span>{book.isFeatured ? "Best Seller" : "Flag"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={settingSpotlightId === book.id}
+                          onClick={() => handleSetPrimarySpotlight(book)}
+                          aria-pressed={spotlightBookId === book.id}
+                          title="Set as the single Primary Archival Book (முதன்மை ஆவண நூல்) on Home Page"
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer disabled:opacity-50 font-tamil ${
+                            spotlightBookId === book.id
+                              ? "bg-[#0A6847] text-white border-[#0A6847] shadow-2xs"
+                              : "bg-white text-gray-500 border-gray-200 hover:border-[#0A6847]/50 hover:text-[#0A6847]"
+                          }`}
+                        >
+                          <span>
+                            {spotlightBookId === book.id ? "✓ முதன்மை நூல்" : "முதன்மை நூலாக்கு"}
+                          </span>
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <button
@@ -2233,6 +2292,24 @@ function AdminBooksContent() {
                         </span>
                         <span className="text-[10px] text-gray-500 block leading-tight">
                           Include this book in the Home page catalog grid
+                        </span>
+                      </div>
+                    </label>
+                    <label className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 cursor-pointer hover:border-emerald-400 transition-colors min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.isSpotlight)}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, isSpotlight: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-[#0A6847] rounded cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#0A6847] block leading-tight font-tamil">
+                          முதன்மை ஆவண நூல் / Primary Spotlight (Only 1)
+                        </span>
+                        <span className="text-[10px] text-gray-600 block leading-tight">
+                          Sets this as the single Primary Archival Book on Home Page
                         </span>
                       </div>
                     </label>

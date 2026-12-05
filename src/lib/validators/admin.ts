@@ -78,6 +78,7 @@ export const adminBookSchema = z.object({
   is_featured: z.boolean().default(false).optional(),
   is_new_coming: z.boolean().default(false).optional(),
   show_on_home: z.boolean().default(true).optional(),
+  is_spotlight: z.boolean().optional(),
   status: z.enum(["draft", "published"]).default("published"),
 });
 
