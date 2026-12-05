@@ -8,6 +8,18 @@ const asciiSlugField = z
   .regex(ASCII_SLUG_REGEX, "Slug must be ASCII lowercase letters, numbers, and hyphens only (no Tamil script)")
   .max(150);
 
+function isSafeHttpOrRelativeUrl(val?: string | null, allowLbry = false): boolean {
+  if (!val) return true;
+  if (val.startsWith("/") && !val.startsWith("//")) return true;
+  if (allowLbry && /^lbry:\/\//i.test(val)) return true;
+  try {
+    const u = new URL(val);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export const adminCategorySchema = z
   .object({
     name_ta: z.string().trim().min(1, "Tamil category name is required").max(100),
@@ -31,8 +43,8 @@ export const bookGalleryImageSchema = z.object({
     .trim()
     .min(1, "Gallery image URL is required")
     .refine(
-      (val) => val.startsWith("/") || val.startsWith("https://") || val.startsWith("http://"),
-      "Gallery image URL must be relative or HTTP(S)"
+      (val) => isSafeHttpOrRelativeUrl(val, false),
+      "Gallery image URL must be relative (/) or HTTP(S)"
     ),
   path: z.string().trim().optional().nullable(),
   kind: z.enum(["inside", "back_cover", "spread", "other"]).default("inside").optional(),
@@ -56,8 +68,24 @@ export const adminBookSchema = z.object({
   stock: z.coerce.number().int().min(0, "Stock cannot be negative").default(0),
   category_id: z.string().uuid().optional().nullable(),
   cover_image_path: z.string().trim().optional().nullable(),
-  cover_image_url: z.string().trim().optional().nullable(),
-  cover_front: z.string().trim().optional().nullable(),
+  cover_image_url: z
+    .string()
+    .trim()
+    .refine(
+      (val) => isSafeHttpOrRelativeUrl(val, false),
+      "Cover image URL must be relative (/) or HTTP(S)"
+    )
+    .optional()
+    .nullable(),
+  cover_front: z
+    .string()
+    .trim()
+    .refine(
+      (val) => isSafeHttpOrRelativeUrl(val, false),
+      "Cover image URL must be relative (/) or HTTP(S)"
+    )
+    .optional()
+    .nullable(),
   cover_is_front: z.boolean().default(true).optional(),
   cover_alt_en: z.string().trim().max(250).optional().nullable(),
   cover_alt_ta: z.string().trim().max(250).optional().nullable(),
@@ -385,17 +413,8 @@ export const adminVideoBaseSchema = z.object({
     .string()
     .trim()
     .refine(
-      (val) => {
-        if (!val) return true;
-        if (val.startsWith("/") || /^lbry:\/\//i.test(val)) return true;
-        try {
-          const u = new URL(val);
-          return u.protocol === "https:" || u.protocol === "http:";
-        } catch {
-          return false;
-        }
-      },
-      "Media/embed URL must be relative, lbry://, or http(s)://"
+      (val) => isSafeHttpOrRelativeUrl(val, true),
+      "Media/embed URL must be relative (/), lbry://, or http(s)://"
     )
     .optional()
     .nullable(),
@@ -403,17 +422,8 @@ export const adminVideoBaseSchema = z.object({
     .string()
     .trim()
     .refine(
-      (val) => {
-        if (!val) return true;
-        if (val.startsWith("/") || /^lbry:\/\//i.test(val)) return true;
-        try {
-          const u = new URL(val);
-          return u.protocol === "https:" || u.protocol === "http:";
-        } catch {
-          return false;
-        }
-      },
-      "Media/embed URL must be relative, lbry://, or http(s)://"
+      (val) => isSafeHttpOrRelativeUrl(val, true),
+      "Media/embed URL must be relative (/), lbry://, or http(s)://"
     )
     .optional()
     .nullable(),
@@ -423,16 +433,8 @@ export const adminVideoBaseSchema = z.object({
     .trim()
     .min(1, "Poster image is mandatory for video entries")
     .refine(
-      (val) => {
-        if (val.startsWith("/")) return true;
-        try {
-          const u = new URL(val);
-          return u.protocol === "https:" || u.protocol === "http:";
-        } catch {
-          return false;
-        }
-      },
-      "Poster URL must be relative or http(s)://"
+      (val) => isSafeHttpOrRelativeUrl(val, false),
+      "Poster URL must be relative (/) or http(s)://"
     ),
   duration_seconds: z.coerce.number().int().min(0).optional().nullable(),
   file_size_bytes: z.coerce.number().int().min(0).optional().nullable(),
@@ -557,8 +559,8 @@ export const adminAnnouncementBaseSchema = z.object({
     .trim()
     .max(300)
     .refine(
-      (v) => !v || v.startsWith("/") || v.startsWith("https://") || v.startsWith("http://"),
-      "Link URL must start with /, https://, or http://"
+      (v) => isSafeHttpOrRelativeUrl(v, false),
+      "Link URL must start with / (not //), https://, or http://"
     )
     .optional()
     .nullable(),

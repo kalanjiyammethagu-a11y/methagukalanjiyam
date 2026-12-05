@@ -6,6 +6,7 @@ import { adminBlogPostCreateSchema, adminBlogPostUpdateSchema } from "@/lib/vali
 import { deleteAdminAsset } from "@/lib/storage";
 import { generateAsciiSlug, resolveBilingualPair } from "@/lib/i18n";
 import { getSupabaseStorageUrl } from "@/lib/book-images";
+import { sanitizeHtml } from "@/lib/sanitize";
 import {
   mergeBlogPostsAndLegacyBlogs,
   normalizeLegacyBlogRow,
@@ -82,12 +83,16 @@ export async function POST(req: NextRequest) {
     const data = parsed.data;
     const titlePair = resolveBilingualPair({ en: data.title_en, ta: data.title_ta, legacy: data.title });
     const excerptPair = resolveBilingualPair({ en: data.excerpt_en, ta: data.excerpt_ta, legacy: data.excerpt });
-    const bodyPair = resolveBilingualPair({ en: data.body_en, ta: data.body_ta, legacy: data.body });
+    const bodyPair = resolveBilingualPair({
+      en: data.body_en ? sanitizeHtml(data.body_en) : data.body_en,
+      ta: data.body_ta ? sanitizeHtml(data.body_ta) : data.body_ta,
+      legacy: data.body ? sanitizeHtml(data.body) : data.body,
+    });
     const authorPair = resolveBilingualPair({ en: data.author_en, ta: data.author_ta, legacy: data.author });
     const catPair = resolveArticleCategoryPair(data.category_en, data.category_ta);
 
     const primaryTitle = titlePair.ta || titlePair.en || data.title || "Untitled Article";
-    const primaryBody = bodyPair.ta || bodyPair.en || data.body || "";
+    const primaryBody = sanitizeHtml(bodyPair.ta || bodyPair.en || data.body || "");
     const primaryExcerpt = excerptPair.ta || excerptPair.en || data.excerpt || null;
     const primaryAuthor = authorPair.ta || authorPair.en || data.author || "மேதகு களஞ்சியம்";
 
@@ -255,7 +260,13 @@ export async function PATCH(req: NextRequest) {
     }
     if (updates.body !== undefined || updates.body_ta !== undefined || updates.body_en !== undefined) {
       const legacyBody = updates.body_ta || updates.body || updates.body_en;
-      if (legacyBody !== undefined) basePayload.body = legacyBody;
+      if (legacyBody !== undefined) basePayload.body = legacyBody ? sanitizeHtml(legacyBody) : null;
+    }
+    if (updates.body_en !== undefined && typeof updates.body_en === "string") {
+      updates.body_en = sanitizeHtml(updates.body_en);
+    }
+    if (updates.body_ta !== undefined && typeof updates.body_ta === "string") {
+      updates.body_ta = sanitizeHtml(updates.body_ta);
     }
     if (updates.author !== undefined || updates.author_ta !== undefined || updates.author_en !== undefined) {
       const legacyAuthor = updates.author_ta || updates.author || updates.author_en;

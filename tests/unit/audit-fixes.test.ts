@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ERPNextClient } from "../../src/lib/erp/erp-client.ts";
 import { sanitizeHtml } from "../../src/lib/sanitize.ts";
-import { adminBookCreateSchema } from "../../src/lib/validators/admin.ts";
+import { adminAnnouncementCreateSchema, adminBookCreateSchema } from "../../src/lib/validators/admin.ts";
 
 test("ERPNextClient.resolveWarehouse prefers company store warehouse and falls back cleanly", async () => {
   const originalFetch = globalThis.fetch;
@@ -152,4 +152,26 @@ test("adminBookCreateSchema rejects javascript: in whatsapp_link and accepts htt
     status: "published",
   });
   assert.equal(good.success, true);
+});
+
+test("adminBookCreateSchema & adminAnnouncementCreateSchema reject javascript: and // protocol-relative URLs", () => {
+  const badBookCover = adminBookCreateSchema.safeParse({
+    title_en: "Test",
+    title_ta: "சோதனை",
+    author_en: "Author",
+    author_ta: "ஆசிரியர்",
+    price: 100,
+    stock: 1,
+    cover_image_url: "javascript:alert(1)",
+    status: "published",
+  });
+  assert.equal(badBookCover.success, false);
+
+  const badAnnouncement = adminAnnouncementCreateSchema.safeParse({
+    date_label_en: "05 Dec 2026",
+    title_en: "Notice",
+    desc_en: "Details",
+    link_url: "//evil.example.com/phish",
+  });
+  assert.equal(badAnnouncement.success, false);
 });
