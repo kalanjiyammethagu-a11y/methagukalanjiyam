@@ -1845,12 +1845,15 @@ function AdminBooksContent() {
                 <div className="flex items-start gap-4">
                   {/* Preview */}
                   <div className="relative h-28 w-20 rounded-xl overflow-hidden border-2 border-dashed border-gray-300 bg-gray-50 shrink-0 flex items-center justify-center">
-                    {imagePreview ? (
-                      <Image
+                    {imagePreview && /^(https?:\/\/|blob:|\/)/.test(imagePreview) ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
                         src={imagePreview}
                         alt="Front cover preview"
-                        fill
-                        className="object-cover"
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
                       />
                     ) : (
                       <ImageIcon className="h-6 w-6 text-gray-300" />
@@ -1970,12 +1973,11 @@ function AdminBooksContent() {
                         className="flex items-center gap-2.5 p-2 rounded-xl bg-white border border-gray-200"
                       >
                         <div className="relative h-14 w-10 rounded-lg overflow-hidden border border-gray-200 shrink-0 bg-gray-100">
-                          <Image
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
                             src={item.url}
                             alt={item.alt_en || `Inside page ${index + 1}`}
-                            fill
-                            sizes="40px"
-                            className="object-cover"
+                            className="w-full h-full object-cover"
                           />
                         </div>
                         <div className="flex-1 min-w-0 space-y-1">

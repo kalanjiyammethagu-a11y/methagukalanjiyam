@@ -1230,14 +1230,15 @@ export default function AdminArticlesPage() {
                 <div className="flex items-start gap-4">
                   {/* Preview Container */}
                   <div className="relative h-24 w-36 rounded-xl overflow-hidden border-2 border-dashed border-gray-300 bg-gray-50 shrink-0 flex items-center justify-center">
-                    {formData.coverImage ? (
-                      <Image
+                    {formData.coverImage && /^(https?:\/\/|blob:|\/)/.test(formData.coverImage) ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
                         src={formData.coverImage}
                         alt="Cover preview"
-                        fill
-                        sizes="144px"
-                        className="object-cover"
-                        unoptimized={formData.coverImage.startsWith("blob:")}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
                       />
                     ) : (
                       <ImageIcon className="h-6 w-6 text-gray-300" />

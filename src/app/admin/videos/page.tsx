@@ -1089,15 +1089,15 @@ export default function AdminVideosPage() {
                 {formData.poster_url && (
                   <div className="flex items-center gap-3 pt-2">
                     <div className="relative h-16 w-28 rounded-lg overflow-hidden bg-gray-200 border border-gray-300 shrink-0">
-                      <Image
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
                         src={
                           formData.poster_url.startsWith("http") || formData.poster_url.startsWith("/")
                             ? formData.poster_url
                             : `/${formData.poster_url}`
                         }
                         alt="Poster preview"
-                        fill
-                        className="object-cover"
+                        className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="text-[11px] font-mono text-gray-500 truncate flex-1">
