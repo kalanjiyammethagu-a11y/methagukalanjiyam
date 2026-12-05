@@ -227,3 +227,16 @@ export function filterAndSortBooks<T extends SearchableCatalogBook>(
 
   return books.map(({ item }) => item);
 }
+
+/**
+ * Filters category pills to only categories that have at least one published book.
+ */
+export function filterNonEmptyCategories<T extends { slug: string }>(
+  categories: T[],
+  books: Array<{ categorySlug?: string | null }>
+): T[] {
+  const activeSlugs = new Set(
+    books.map((b) => String(b.categorySlug || "").trim().toLowerCase()).filter(Boolean)
+  );
+  return categories.filter((c) => activeSlugs.has(c.slug.trim().toLowerCase()));
+}

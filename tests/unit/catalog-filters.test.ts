@@ -89,3 +89,17 @@ test("filterAndSortBooks handles in-stock, price brackets, language detection, a
     ["3", "2", "1"]
   );
 });
+
+test("filterNonEmptyCategories hides categories with zero published books", async () => {
+  const { filterNonEmptyCategories } = await import("../../src/lib/search.ts");
+  const cats = [
+    { slug: "history", labelEn: "History" },
+    { slug: "cv", labelEn: "cv" },
+    { slug: "memoirs", labelEn: "Memoirs" },
+  ];
+  const filtered = filterNonEmptyCategories(cats, sampleBooks);
+  assert.deepEqual(
+    filtered.map((c) => c.slug),
+    ["history", "memoirs"]
+  );
+});
