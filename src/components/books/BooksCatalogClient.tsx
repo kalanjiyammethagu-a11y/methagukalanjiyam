@@ -336,6 +336,7 @@ export function BooksCatalogClient({
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  aria-label={locale === "ta" ? "நூல்களை வரிசைப்படுத்து" : "Sort books"}
                   className="pl-8 pr-8 py-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-zinc-900 text-xs font-semibold text-[#111111] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0A6847]/40 font-tamil appearance-none cursor-pointer min-h-[44px]"
                 >
                   <option value="relevance">
