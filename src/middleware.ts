@@ -140,8 +140,8 @@ function applyCacheHeaders(
     if (!pathname.startsWith("/api")) {
       response.headers.set("Vary", "Cookie, Authorization, Accept-Encoding");
     }
-  } else {
-    // Public static / SSG pages: allow Cloudflare Anycast edge caching with stale-while-revalidate
+  } else if (pathname === "/privacy" || pathname === "/certificate") {
+    // Truly static legal/certificate pages: allow Cloudflare Anycast edge caching
     response.headers.set(
       "CDN-Cache-Control",
       "public, s-maxage=86400, stale-while-revalidate=604800"
@@ -150,6 +150,14 @@ function applyCacheHeaders(
       "Cloudflare-CDN-Cache-Control",
       "public, s-maxage=86400, stale-while-revalidate=604800"
     );
+  } else {
+    // Dynamic storefront pages (/, /books, /blog, /supporters, /videos, /terms): never serve stale HTML from CDN
+    response.headers.set(
+      "Cache-Control",
+      "private, no-cache, no-store, max-age=0, must-revalidate"
+    );
+    response.headers.set("CDN-Cache-Control", "no-store");
+    response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
   }
   return response;
 }

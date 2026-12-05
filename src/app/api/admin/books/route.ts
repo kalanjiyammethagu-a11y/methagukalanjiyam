@@ -554,8 +554,10 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
 
+      await updateHomeSpotlight(adminSupabase, { id }, false);
       revalidatePath("/books");
       if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
+      revalidatePath("/blog");
       revalidatePath("/");
 
       return NextResponse.json({
@@ -583,8 +585,10 @@ export async function DELETE(req: NextRequest) {
       await deleteAdminAsset("books", storagePath);
     }
 
+    await updateHomeSpotlight(adminSupabase, { id }, false);
     revalidatePath("/books");
     if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
+    revalidatePath("/blog");
     revalidatePath("/");
 
     return NextResponse.json({ message: "Book deleted successfully" });

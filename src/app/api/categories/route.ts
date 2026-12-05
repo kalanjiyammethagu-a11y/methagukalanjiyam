@@ -23,7 +23,7 @@ export async function GET(_req: NextRequest) {
       if (!error && categories && categories.length > 0) {
         return NextResponse.json({ categories }, {
           headers: {
-            "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+            "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
           },
         });
       }
@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest) {
 
     return NextResponse.json({ categories: defaultCategories }, {
       headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
       },
     });
   } catch (err: any) {
