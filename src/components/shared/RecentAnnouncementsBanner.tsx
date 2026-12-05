@@ -17,10 +17,17 @@ export function RecentAnnouncementsBanner({
 }: RecentAnnouncementsBannerProps) {
   const { locale } = useLanguage();
   const isTa = locale === "ta";
+  const [expandedKeys, setExpandedKeys] = React.useState<Record<string, boolean>>({});
 
   if (!announcements || announcements.length === 0) {
     return null;
   }
+
+  const toggleExpand = (key: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <div
@@ -35,6 +42,9 @@ export function RecentAnnouncementsBanner({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {announcements.map((item, idx) => {
+          const itemKey = String(item.id || idx);
+          const isExpanded = Boolean(expandedKeys[itemKey]);
+          const desc = isTa ? item.descTa : item.descEn;
           const cardContent = (
             <>
               <span className="text-[11px] font-bold text-[#0A6847] dark:text-emerald-400 font-tamil block">
@@ -43,9 +53,29 @@ export function RecentAnnouncementsBanner({
               <h3 className="text-xs sm:text-sm font-bold text-[#111111] dark:text-zinc-100 font-tamil leading-snug">
                 {isTa ? item.titleTa : item.titleEn}
               </h3>
-              <p className="text-xs text-[#555555] dark:text-zinc-300 font-tamil line-clamp-2 leading-relaxed">
-                {isTa ? item.descTa : item.descEn}
+              <p
+                className={`text-xs text-[#555555] dark:text-zinc-300 font-tamil leading-relaxed ${
+                  isExpanded ? "whitespace-pre-line" : "line-clamp-2"
+                }`}
+              >
+                {desc}
               </p>
+              {desc && desc.length > 70 && (
+                <button
+                  type="button"
+                  onClick={(e) => toggleExpand(itemKey, e)}
+                  aria-expanded={isExpanded}
+                  className="text-[11px] font-bold text-[#0A6847] dark:text-emerald-400 hover:underline pt-1 inline-flex items-center cursor-pointer"
+                >
+                  {isExpanded
+                    ? isTa
+                      ? "சுருக்கமாகப் பார்க்க"
+                      : "Show less"
+                    : isTa
+                    ? "முழுமையாகப் பார்க்க"
+                    : "Read more"}
+                </button>
+              )}
             </>
           );
 
