@@ -50,3 +50,11 @@ Thumbs.db
 
 # ERP local cache files
 .erp-sync-queue.json
+
+# Screen recordings & local video artifacts (keep out of git)
+recordings/
+*.mp4
+*.webm
+*.mov
+*.mkv
+supabase/.temp/
