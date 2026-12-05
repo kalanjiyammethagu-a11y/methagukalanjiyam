@@ -253,8 +253,8 @@ export function HeroSlider({
 
                     {/* Mobile subtle bottom melt + top-corner readability; Desktop keeps exact multi-stop scrims */}
                     <div className="md:hidden [@media(max-height:500px)]:hidden absolute inset-0 bg-[linear-gradient(to_top,#121312_0%,rgba(18,19,18,0.42)_32%,rgba(0,0,0,0.08)_70%,rgba(0,0,0,0.28)_100%)] pointer-events-none" />
-                    <div className="hidden md:block [@media(max-height:500px)]:block absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.95)_0%,rgba(0,0,0,0.78)_48%,rgba(0,0,0,0.38)_82%,rgba(0,0,0,0.18)_100%)] pointer-events-none" />
-                    <div className="hidden md:block [@media(max-height:500px)]:block absolute inset-0 bg-[linear-gradient(to_right,rgba(0,0,0,0.85)_0%,rgba(0,0,0,0.48)_62%,transparent_94%)] pointer-events-none" />
+                    <div className="hidden md:block [@media(max-height:500px)]:block absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.97)_0%,rgba(0,0,0,0.88)_52%,rgba(0,0,0,0.55)_85%,rgba(0,0,0,0.30)_100%)] pointer-events-none" />
+                    <div className="hidden md:block [@media(max-height:500px)]:block absolute inset-0 bg-[linear-gradient(to_right,rgba(0,0,0,0.92)_0%,rgba(0,0,0,0.65)_62%,transparent_94%)] pointer-events-none" />
 
                     {/* Mobile Top-Left Year / Category Pill inside clean 16:9 image frame */}
                     <div className="md:hidden [@media(max-height:500px)]:hidden absolute top-3 left-3 z-10 pointer-events-none">
@@ -294,7 +294,7 @@ export function HeroSlider({
                       {index === 0 ? (
                         <h1
                           className={cn(
-                            "text-[clamp(1.125rem,4.6vw,1.5rem)] md:text-[clamp(1.25rem,3.4vw,2.15rem)] leading-[1.32] md:leading-[1.35] [@media(max-height:500px)]:text-[clamp(0.95rem,2.6vw,1.3rem)] font-bold font-serif font-tamil-serif !text-white tracking-normal drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] transition-all duration-700 delay-[80ms] ease-out py-0.5 text-balance line-clamp-2 min-h-[2.64em] md:line-clamp-none md:min-h-0",
+                            "text-[clamp(1.125rem,4.6vw,1.5rem)] md:text-[clamp(1.25rem,3.4vw,2.15rem)] leading-[1.32] md:leading-[1.35] [@media(max-height:500px)]:text-[clamp(0.95rem,2.6vw,1.3rem)] font-bold font-serif font-tamil-serif !text-white tracking-normal drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] [text-shadow:0_2px_14px_rgba(0,0,0,0.95)] transition-all duration-700 delay-[80ms] ease-out py-0.5 text-balance line-clamp-2 min-h-[2.64em] md:line-clamp-none md:min-h-0",
                             isActive
                               ? "opacity-100 translate-y-0"
                               : "opacity-0 translate-y-3 pointer-events-none",
@@ -306,7 +306,7 @@ export function HeroSlider({
                       ) : (
                         <h2
                           className={cn(
-                            "text-[clamp(1.125rem,4.6vw,1.5rem)] md:text-[clamp(1.25rem,3.4vw,2.15rem)] leading-[1.32] md:leading-[1.35] [@media(max-height:500px)]:text-[clamp(0.95rem,2.6vw,1.3rem)] font-bold font-serif font-tamil-serif !text-white tracking-normal drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] transition-all duration-700 delay-[80ms] ease-out py-0.5 text-balance line-clamp-2 min-h-[2.64em] md:line-clamp-none md:min-h-0",
+                            "text-[clamp(1.125rem,4.6vw,1.5rem)] md:text-[clamp(1.25rem,3.4vw,2.15rem)] leading-[1.32] md:leading-[1.35] [@media(max-height:500px)]:text-[clamp(0.95rem,2.6vw,1.3rem)] font-bold font-serif font-tamil-serif !text-white tracking-normal drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] [text-shadow:0_2px_14px_rgba(0,0,0,0.95)] transition-all duration-700 delay-[80ms] ease-out py-0.5 text-balance line-clamp-2 min-h-[2.64em] md:line-clamp-none md:min-h-0",
                             isActive
                               ? "opacity-100 translate-y-0"
                               : "opacity-0 translate-y-3 pointer-events-none",
