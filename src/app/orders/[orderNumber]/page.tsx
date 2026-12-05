@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
@@ -577,9 +578,12 @@ function OrderConfirmationContent() {
                   <tr key={item.id}>
                     <td className="py-3 font-medium text-neutral-900 dark:text-zinc-100 font-tamil">
                       <div className="flex items-center gap-3">
-                        <img
+                        <Image
                           src={item.cover_url || "/images/books/book-placeholder.webp"}
                           alt={item.title}
+                          width={36}
+                          height={48}
+                          unoptimized
                           className="h-12 w-9 rounded-md object-cover border border-black/10 dark:border-white/15 bg-stone-100 dark:bg-zinc-800 shrink-0"
                         />
                         <span>{item.title}</span>

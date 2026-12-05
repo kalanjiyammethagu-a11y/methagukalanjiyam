@@ -87,8 +87,8 @@ const nextConfig: NextConfig = {
       // Default: only self
       "default-src 'self'",
 
-      // Scripts: self + 'unsafe-inline' + 'unsafe-eval' (required by Next.js for RSC hydration & Suspense replacement) + Razorpay + Cloudflare Turnstile
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://challenges.cloudflare.com",
+      // Scripts: self + 'unsafe-inline' (required by Next.js RSC hydration) + Razorpay + Cloudflare Turnstile ('unsafe-eval' only in dev)
+      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : ""} https://checkout.razorpay.com https://challenges.cloudflare.com`,
 
       // Styles: self + Google Fonts + 'unsafe-inline' (required by Tailwind CSS)
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

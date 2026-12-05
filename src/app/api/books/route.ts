@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { allBooks } from "@/data/books";
-import { mapDbBookToBookItem } from "@/lib/book-mappers";
+import { getCachedBooks } from "@/lib/public-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -17,60 +16,9 @@ export async function GET(req: NextRequest) {
     const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
 
     try {
-      const supabase = await createClient();
-      const buildQuery = (bilingualSearch: boolean) => {
-        const categorySelect =
-          category && category !== "all"
-            ? "*, categories!inner(name_ta, name_en, slug)"
-            : "*, categories(name_ta, name_en, slug)";
+      const mappedBooks = await getCachedBooks({ search, category, sort, limit, offset });
 
-        let qBuilder = supabase.from("books")
-          .select(categorySelect)
-          .eq("status", "published");
-
-        if (category && category !== "all") {
-          qBuilder = qBuilder.eq("categories.slug", category);
-        }
-
-        const cleanSearch = search.trim().replace(/[(),%]/g, "");
-        if (cleanSearch) {
-          qBuilder = qBuilder.or(
-            bilingualSearch
-              ? `title.ilike.%${cleanSearch}%,title_en.ilike.%${cleanSearch}%,title_ta.ilike.%${cleanSearch}%,author.ilike.%${cleanSearch}%,author_en.ilike.%${cleanSearch}%,author_ta.ilike.%${cleanSearch}%,slug.ilike.%${cleanSearch}%`
-              : `title.ilike.%${cleanSearch}%,author.ilike.%${cleanSearch}%,slug.ilike.%${cleanSearch}%`
-          );
-        }
-
-        if (sort === "price-low") {
-          qBuilder = qBuilder.order("price", { ascending: true });
-        } else if (sort === "price-high") {
-          qBuilder = qBuilder.order("price", { ascending: false });
-        } else if (sort === "newest") {
-          qBuilder = qBuilder.order("created_at", { ascending: false });
-        } else {
-          qBuilder = qBuilder
-            .order("sort_order", { ascending: true })
-            .order("created_at", { ascending: false });
-        }
-
-        return qBuilder.range(offset, offset + limit - 1);
-      };
-
-      let { data: dbBooks, error } = await buildQuery(true);
-      if (
-        error &&
-        (error.code === "PGRST204" ||
-          error.code === "42703" ||
-          String(error.message || "").includes("column"))
-      ) {
-        ({ data: dbBooks, error } = await buildQuery(false));
-      }
-
-      if (!error && dbBooks && dbBooks.length > 0) {
-        const mappedBooks = dbBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>
-          mapDbBookToBookItem(b, allBooks.find((sb) => sb.slug === b.slug))
-        );
-
+      if (mappedBooks && mappedBooks.length > 0) {
         return NextResponse.json(
           {
             books: mappedBooks,
