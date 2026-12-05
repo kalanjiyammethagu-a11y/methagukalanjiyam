@@ -166,7 +166,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
       role="dialog"
       aria-modal="true"
       aria-label={isTa ? "நூல்கள் தேடல்" : "Search Books"}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-start justify-center pt-16 sm:pt-24 px-4"
+      className="fixed inset-0 z-[var(--z-modal)] max-h-[100dvh] overflow-y-auto flex items-start justify-center pt-16 sm:pt-24 px-4"
     >
       {/* Backdrop */}
       <div
