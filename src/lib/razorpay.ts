@@ -93,9 +93,9 @@ export async function createRazorpayOrder(
 ): Promise<RazorpayOrder> {
   const { keyId, keySecret } = getRazorpayCredentials();
 
-  // Explicit mock order fallback only when ALLOW_MOCK_CHECKOUT=true or automated tests
+  // Explicit mock order fallback only when ALLOW_MOCK_CHECKOUT=true (non-production) or automated tests
   if (
-    process.env.ALLOW_MOCK_CHECKOUT === "true" ||
+    (process.env.ALLOW_MOCK_CHECKOUT === "true" && process.env.NODE_ENV !== "production") ||
     process.env.NODE_ENV === "test"
   ) {
     return {

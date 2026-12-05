@@ -15,31 +15,41 @@ const DANGEROUS_PATTERNS = [
   /<svg\b[^>]*>/gi,
   /<math\b[^<]*(?:(?!<\/math>)<[^<]*)*<\/math>/gi,
   /<math\b[^>]*>/gi,
+  /<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi,
+  /<style\b[^>]*>/gi,
   /<(base|meta|link|form|details|marquee|body)\b[^>]*>/gi,
   /[\s/]on\w+\s*=\s*(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s/>]+)/gi,
-  /[\s/](href|src|formaction|xlink:href)\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,
+  /[\s/](href|src|formaction|xlink:href|poster|action|background)\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,
   /[\s/]style\s*=\s*(?:'[^']*(?:expression|javascript:|vbscript:|url\s*\()[^']*'|"[^"]*(?:expression|javascript:|vbscript:|url\s*\()[^"]*")/gi,
 ];
 
+function isDangerousUri(rawVal: string): boolean {
+  const decoded = rawVal
+    .replace(/&#x([0-9a-f]+);?/gi, (_: string, hex: string) =>
+      String.fromCharCode(parseInt(hex, 16))
+    )
+    .replace(/&#(\d+);?/g, (_: string, dec: string) =>
+      String.fromCharCode(parseInt(dec, 10))
+    )
+    .replace(/[\s\x00-\x1f]/g, "")
+    .toLowerCase();
+
+  return (
+    decoded.startsWith("javascript:") ||
+    decoded.startsWith("vbscript:") ||
+    decoded.startsWith("data:text/html") ||
+    decoded.startsWith("data:image/svg")
+  );
+}
+
 function stripUnsafeUrlAttributes(html: string): string {
   return html.replace(
-    /([\s/])(href|src|formaction|xlink:href)\s*=\s*(['"])(.*?)\3/gi,
-    (full, sep, attr, quote, rawVal) => {
-      const decoded = rawVal
-        .replace(/&#x([0-9a-f]+);?/gi, (_: string, hex: string) =>
-          String.fromCharCode(parseInt(hex, 16))
-        )
-        .replace(/&#(\d+);?/g, (_: string, dec: string) =>
-          String.fromCharCode(parseInt(dec, 10))
-        )
-        .replace(/[\s\x00-\x1f]/g, "")
-        .toLowerCase();
-      if (
-        decoded.startsWith("javascript:") ||
-        decoded.startsWith("vbscript:") ||
-        decoded.startsWith("data:text/html")
-      ) {
-        return `${sep}${attr}=${quote}#${quote}`;
+    /([\s/])(href|src|formaction|xlink:href|poster|action|background)\s*=\s*(?:(['"])(.*?)\3|([^\s>"']+))/gi,
+    (full, sep, attr, quote, quotedVal, unquotedVal) => {
+      const rawVal = quotedVal ?? unquotedVal ?? "";
+      if (isDangerousUri(rawVal)) {
+        const q = quote || '"';
+        return `${sep}${attr}=${q}#${q}`;
       }
       return full;
     }
@@ -59,7 +69,7 @@ export function sanitizeHtml(dirtyHtml: string): string {
     prev = clean;
     iterations++;
     for (const pattern of DANGEROUS_PATTERNS) {
-      if (pattern.source.includes("(href|src|formaction|xlink:href)")) {
+      if (pattern.source.includes("formaction|xlink:href")) {
         continue;
       }
       clean = clean.replace(pattern, "");

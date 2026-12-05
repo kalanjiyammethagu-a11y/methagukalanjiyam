@@ -5,7 +5,7 @@ import { ArticleDetailClient } from "@/components/blog/ArticleDetailClient";
 import type { ArticleCardData } from "@/components/blog/ArticleCard";
 import { getAllArticleSlugs, getArticleBySlug, type ArticleDetailData } from "@/data/articles";
 import { allBooks, getBookBySlug, type BookItem } from "@/data/books";
-import { safeJsonLdStringify } from "@/lib/sanitize";
+import { safeJsonLdStringify, sanitizeHtml } from "@/lib/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { localized, resolveBilingualPair } from "@/lib/i18n";
 import { mapDbBookToBookItem } from "@/lib/book-mappers";
@@ -89,8 +89,8 @@ async function resolveArticle(slug: string): Promise<ArticleDetailData | undefin
         authorTa: authorPair.ta || authorPair.en || "சாந்தி நேசக்கரம்",
         authorEn: authorPair.en || authorPair.ta || "Saanthi Nesakaram",
         relatedBookSlugs: staticArticle?.relatedBookSlugs || ["dhisai-thavara-kanai", "katunayake-attack-victory"],
-        htmlContentTa: bodyPair.ta || bodyPair.en || staticArticle?.htmlContentTa || "",
-        htmlContentEn: bodyPair.en || bodyPair.ta || staticArticle?.htmlContentEn || "",
+        htmlContentTa: sanitizeHtml(bodyPair.ta || bodyPair.en || staticArticle?.htmlContentTa || ""),
+        htmlContentEn: sanitizeHtml(bodyPair.en || bodyPair.ta || staticArticle?.htmlContentEn || ""),
       };
     }
   } catch {

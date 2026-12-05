@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ERPNextClient } from "../../src/lib/erp/erp-client.ts";
+import { sanitizeHtml } from "../../src/lib/sanitize.ts";
+import { adminBookCreateSchema } from "../../src/lib/validators/admin.ts";
 
 test("ERPNextClient.resolveWarehouse prefers company store warehouse and falls back cleanly", async () => {
   const originalFetch = globalThis.fetch;
@@ -113,4 +115,41 @@ test("ERPNextClient.createStockEntry submits Material Issue with s_warehouse", a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("sanitizeHtml strips unquoted javascript:/data: URIs and <style> while preserving safe links", () => {
+  const dirty =
+    '<p><a href=javascript:alert(1)>x</a><a href="https://methagukalanjiyam.in/books">ok</a><video poster=javascript:alert(2)></video><style>body{color:red}</style></p>';
+  const clean = sanitizeHtml(dirty);
+  assert.ok(!clean.toLowerCase().includes("javascript:"), `Unexpected javascript: in ${clean}`);
+  assert.ok(!clean.toLowerCase().includes("<style"), `Unexpected <style> in ${clean}`);
+  assert.ok(clean.includes('href="https://methagukalanjiyam.in/books"'));
+});
+
+test("adminBookCreateSchema rejects javascript: in whatsapp_link and accepts https://wa.me", () => {
+  const bad = adminBookCreateSchema.safeParse({
+    title_en: "Test",
+    title_ta: "சோதனை",
+    author_en: "Author",
+    author_ta: "ஆசிரியர்",
+    price: 100,
+    stock: 1,
+    whatsapp_link: "javascript:alert(1)",
+    cover_image_url: "https://example.com/c.webp",
+    status: "published",
+  });
+  assert.equal(bad.success, false);
+
+  const good = adminBookCreateSchema.safeParse({
+    title_en: "Test",
+    title_ta: "சோதனை",
+    author_en: "Author",
+    author_ta: "ஆசிரியர்",
+    price: 100,
+    stock: 1,
+    whatsapp_link: "https://wa.me/916384654946",
+    cover_image_url: "https://example.com/c.webp",
+    status: "published",
+  });
+  assert.equal(good.success, true);
 });

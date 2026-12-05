@@ -62,7 +62,16 @@ export const adminBookSchema = z.object({
   cover_alt_en: z.string().trim().max(250).optional().nullable(),
   cover_alt_ta: z.string().trim().max(250).optional().nullable(),
   gallery_images: z.array(bookGalleryImageSchema).max(12).optional().default([]),
-  whatsapp_link: z.string().trim().optional().nullable(),
+  whatsapp_link: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (v) => !v || v.startsWith("https://") || v.startsWith("http://"),
+      "WhatsApp link must start with https:// or http://"
+    )
+    .optional()
+    .nullable(),
   isbn: z.string().trim().max(30).optional().nullable(),
   pages: z.coerce.number().int().min(0).optional().nullable(),
   publisher: z.string().trim().max(100).optional().nullable(),
