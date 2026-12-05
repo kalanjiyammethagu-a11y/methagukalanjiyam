@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedCategories } from "@/lib/public-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -14,16 +14,12 @@ const defaultCategories = [
 export async function GET(_req: NextRequest) {
   try {
     try {
-      const supabase = await createClient();
-      const { data: categories, error } = await supabase.from("categories")
-        .select("id, name_ta, name_en, description_ta, description_en, slug, sort_order")
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true });
+      const categories = await getCachedCategories();
 
-      if (!error && categories && categories.length > 0) {
+      if (categories && categories.length > 0) {
         return NextResponse.json({ categories }, {
           headers: {
-            "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
+            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
           },
         });
       }

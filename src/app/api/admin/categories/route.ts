@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminCategorySchema, adminCategoryUpdateSchema } from "@/lib/validators/admin";
@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
       return apiErrorResponse("/api/admin/categories", error, 500);
     }
 
+    revalidateTag("categories");
     revalidatePath("/");
     revalidatePath("/books");
     revalidatePath("/admin/books");
@@ -150,6 +151,7 @@ export async function PATCH(req: NextRequest) {
       return apiErrorResponse("/api/admin/categories", error, 500);
     }
 
+    revalidateTag("categories");
     revalidatePath("/");
     revalidatePath("/books");
     revalidatePath("/admin/books");
@@ -190,7 +192,8 @@ export async function DELETE(req: NextRequest) {
         return apiErrorResponse("/api/admin/categories", error, 500);
       }
 
-      revalidatePath("/");
+      revalidateTag("categories");
+    revalidatePath("/");
       revalidatePath("/books");
       revalidatePath("/admin/books");
 
@@ -221,6 +224,7 @@ export async function DELETE(req: NextRequest) {
       return apiErrorResponse("/api/admin/categories", delError, 500);
     }
 
+    revalidateTag("categories");
     revalidatePath("/");
     revalidatePath("/books");
     revalidatePath("/admin/books");

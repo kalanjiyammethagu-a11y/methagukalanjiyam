@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getStorePublicSettings } from "@/lib/shipping";
+import { getCachedPublicSettings } from "@/lib/public-cache";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const settings = await getStorePublicSettings();
+  const settings = await getCachedPublicSettings();
 
   return NextResponse.json(
     {
@@ -13,7 +13,7 @@ export async function GET() {
     },
     {
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
       },
     }
   );

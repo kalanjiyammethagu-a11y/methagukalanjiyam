@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminSettingsUpdateSchema } from "@/lib/validators/admin";
@@ -142,6 +142,7 @@ export async function PATCH(req: NextRequest) {
       revalidatePath("/terms");
     }
 
+    revalidateTag("settings");
     revalidatePath("/", "layout");
     revalidatePath("/cart");
     revalidatePath("/books");
