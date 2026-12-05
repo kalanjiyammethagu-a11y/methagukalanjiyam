@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revokeAdminSession } from "@/lib/auth-service";
 
@@ -43,10 +44,7 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (_errorRaw: unknown) {
     const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-    return NextResponse.json(
-      { error: "Logout failed", message: error.message },
-      { status: 500 }
-    );
+    return apiErrorResponse("/api/auth/admin/logout", error, 500);
   }
 }
 

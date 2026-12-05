@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/supporters", error, 500);
     }
 
     return NextResponse.json({ supporters: (data || []).map(mapSupabaseSupporterRow) });
@@ -184,7 +185,7 @@ export async function POST(req: NextRequest) {
 
     if (insertErr || !createdRow) {
       return NextResponse.json(
-        { error: insertErr?.message || "Failed to create supporter in Supabase." },
+        { error: "Failed to create supporter." },
         { status: 500 }
       );
     }
@@ -314,7 +315,7 @@ export async function PATCH(req: NextRequest) {
       }
 
       if (updError) {
-        return NextResponse.json({ error: updError.message || "Failed to update supporter." }, { status: 500 });
+        return apiErrorResponse("/api/admin/supporters", updError, 500);
       }
       if (!updatedRow) {
         return NextResponse.json({ error: "Supporter not found in database." }, { status: 404 });
@@ -331,7 +332,7 @@ export async function PATCH(req: NextRequest) {
     } catch (_dbErrRaw: unknown) {
     const dbErr = (_dbErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
       return NextResponse.json(
-        { error: dbErr?.message || "Database error updating supporter." },
+        { error: "Database error updating supporter." },
         { status: 500 }
       );
     }
@@ -369,11 +370,11 @@ export async function DELETE(req: NextRequest) {
 
       const { error: delErr } = await adminSupabase.from("supporters").delete().eq("id", id);
       if (delErr) {
-        return NextResponse.json({ error: delErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/supporters", delErr, 500);
       }
     } catch (_dbErrRaw: unknown) {
     const dbErr = (_dbErrRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-      return NextResponse.json({ error: dbErr?.message || "Failed to delete supporter." }, { status: 500 });
+      return apiErrorResponse("/api/admin/supporters", dbErr, 500);
     }
 
     try {
@@ -413,7 +414,7 @@ export async function PUT(req: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (fetchErr) {
-      return NextResponse.json({ error: fetchErr.message || "Failed to load members" }, { status: 500 });
+      return apiErrorResponse("/api/admin/supporters", fetchErr, 500);
     }
 
     const existingIds: string[] = (existingRows || []).map((r: { id: string }) => String(r.id));
@@ -445,10 +446,7 @@ export async function PUT(req: NextRequest) {
 
     const failedUpdate = updateResults.find((r) => r?.error);
     if (failedUpdate?.error) {
-      return NextResponse.json(
-        { error: failedUpdate.error.message || "Failed to persist member order" },
-        { status: 500 }
-      );
+      return apiErrorResponse("/api/admin/supporters", failedUpdate.error, 500);
     }
 
     const { data: refreshedRows, error: refreshErr } = await adminSupabase.from("supporters")
@@ -457,7 +455,7 @@ export async function PUT(req: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (refreshErr) {
-      return NextResponse.json({ error: refreshErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/supporters", refreshErr, 500);
     }
 
     try {

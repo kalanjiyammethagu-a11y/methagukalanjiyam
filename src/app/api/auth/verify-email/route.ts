@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyUserEmailToken } from "@/lib/auth-service";
 
@@ -59,10 +60,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (_errorRaw: unknown) {
     const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-    return NextResponse.json(
-      { error: "Verification failed", message: error.message },
-      { status: 500 }
-    );
+    return apiErrorResponse("/api/auth/verify-email", error, 500);
   }
 }
 

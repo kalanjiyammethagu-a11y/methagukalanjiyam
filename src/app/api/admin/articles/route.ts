@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
 
     if (error && legacyErr) {
       console.warn("Failed to fetch admin articles from Supabase:", error, legacyErr);
-      return NextResponse.json({ error: error.message || legacyErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/articles", error, 500);
     }
 
     const merged = mergeBlogPostsAndLegacyBlogs(blogPosts || [], legacyBlogs || []);
@@ -195,7 +196,7 @@ export async function POST(req: NextRequest) {
         if (data.cover_image_path) {
           await deleteAdminAsset("blog", data.cover_image_path);
         }
-        return NextResponse.json({ error: error.message || legacyErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/articles", error, 500);
       }
 
       revalidatePath("/blog");
@@ -405,7 +406,7 @@ export async function PATCH(req: NextRequest) {
 
       if (legacyErr) {
         console.error("Failed to update article:", legacyErr);
-        return NextResponse.json({ error: legacyErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/articles", legacyErr, 500);
       }
 
       revalidatePath("/blog");
@@ -484,7 +485,7 @@ export async function DELETE(req: NextRequest) {
 
     if (error && legacyErr) {
       console.error("Failed to delete article:", error, legacyErr);
-      return NextResponse.json({ error: legacyErr.message || error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/articles", legacyErr, 500);
     }
 
     if (existingPost?.cover_image_path) {

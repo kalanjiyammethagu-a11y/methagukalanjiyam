@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -99,10 +100,7 @@ export async function POST(req: NextRequest) {
       summary = await calculateOrderSummaryAsync(items, shipping_address.state);
     } catch (_calcErrorRaw: unknown) {
     const calcError = (_calcErrorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-      return NextResponse.json(
-        { error: calcError.message || "Failed to calculate order amount" },
-        { status: 400 }
-      );
+      return apiErrorResponse("/api/orders/create", calcError, 400);
     }
 
     // 4. Generate unique business order number
@@ -192,7 +190,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             error:
-              rpcError?.message ||
               "Failed to atomically persist order and allocate inventory",
           },
           { status: 400 }

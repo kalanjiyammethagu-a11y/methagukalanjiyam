@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -123,7 +124,7 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/videos", error, 500);
     }
 
     return NextResponse.json({ videos: (data || []).map(mapSupabaseVideoRow), usingFallback: false });
@@ -225,14 +226,7 @@ export async function POST(req: NextRequest) {
 
     if (insertError || !createdRow) {
       console.error("POST /api/admin/videos insert failed:", insertError?.message);
-      return NextResponse.json(
-        {
-          error:
-            insertError?.message ||
-            "Failed to save video in Supabase database.",
-        },
-        { status: 500 }
-      );
+      return apiErrorResponse("/api/admin/videos", insertError, 500);
     }
 
     try {
@@ -362,10 +356,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (updErr) {
-      return NextResponse.json(
-        { error: updErr.message || "Failed to update video in Supabase." },
-        { status: 500 }
-      );
+      return apiErrorResponse("/api/admin/videos", updErr, 500);
     }
 
     if (!updatedRow) {
@@ -419,10 +410,7 @@ export async function DELETE(req: NextRequest) {
 
     const { error: deleteErr } = await adminSupabase.from("videos").delete().eq("id", id);
     if (deleteErr) {
-      return NextResponse.json(
-        { error: deleteErr.message || "Failed to delete video from Supabase." },
-        { status: 500 }
-      );
+      return apiErrorResponse("/api/admin/videos", deleteErr, 500);
     }
 
     try {

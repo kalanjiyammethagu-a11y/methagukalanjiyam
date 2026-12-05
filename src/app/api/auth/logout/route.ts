@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { apiErrorResponse } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -65,16 +66,7 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (_errorRaw: unknown) {
-    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-    return NextResponse.json(
-      { error: "Logout failed", message: error.message },
-      {
-        status: 500,
-        headers: {
-          "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
-        },
-      }
-    );
+    return apiErrorResponse("/api/auth/logout", _errorRaw, 500, "Logout failed");
   }
 }
 

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
         if (adjErr.code === "PGRST205" || adjErr.code === "42P01") {
           return NextResponse.json({ adjustments: [], schemaReady: false });
         }
-        return NextResponse.json({ error: adjErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/books", adjErr, 500);
       }
       return NextResponse.json({ adjustments: adjRows || [], schemaReady: true });
     }
@@ -93,7 +94,7 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.error("Failed to fetch admin books:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/books", error, 500);
     }
 
     return NextResponse.json({
@@ -255,7 +256,7 @@ export async function POST(req: NextRequest) {
           { status: 409 }
         );
       }
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/books", error, 500);
     }
 
     let spotlightBookId: string | undefined;
@@ -443,7 +444,7 @@ export async function PATCH(req: NextRequest) {
           }
         }
       }
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/books", error, 500);
     }
 
     // Post-save cleanup ONLY after DB update succeeded:
@@ -568,7 +569,7 @@ export async function DELETE(req: NextRequest) {
         .single();
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/books", error, 500);
       }
 
       await updateHomeSpotlight(adminSupabase, { id }, false);
@@ -588,7 +589,7 @@ export async function DELETE(req: NextRequest) {
 
     if (error) {
       console.error("Failed to delete book:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/books", error, 500);
     }
 
     // Delete associated storage objects (front cover + gallery images)

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminImageFolderSchema } from "@/lib/validators/admin";
@@ -59,9 +60,6 @@ export async function POST(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/upload-image error:", err);
-    return NextResponse.json(
-      { error: err.message || "Failed to upload image to storage" },
-      { status: 400 }
-    );
+    return apiErrorResponse("/api/admin/upload-image", err, 400);
   }
 }

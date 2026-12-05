@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-service";
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (booksErr) {
-      return NextResponse.json({ error: booksErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/erp/sync-stock", booksErr, 500);
     }
 
     const allBooksList: Array<Record<string, unknown>> = Array.isArray(books) ? books : [];
@@ -157,6 +158,6 @@ export async function POST(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/sync-stock error:", err);
-    return NextResponse.json({ error: err.message || "Failed to fetch stock from ERP" }, { status: 500 });
+    return apiErrorResponse("/api/admin/erp/sync-stock", err, 500);
   }
 }

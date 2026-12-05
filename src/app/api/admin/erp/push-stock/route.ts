@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-service";
 import { getERPClient } from "@/lib/erp/erp-client";
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (booksErr) {
-      return NextResponse.json({ error: booksErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/erp/push-stock", booksErr, 500);
     }
 
     const allBooksList: Array<{ id: string; title?: string; title_en?: string; stock?: number; price?: number; description_en?: string; description?: string; cover_image_url?: string; cover_front?: string }> = Array.isArray(books) ? books : [];
@@ -157,9 +158,6 @@ export async function POST(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/push-stock error:", err);
-    return NextResponse.json(
-      { success: false, error: err.message || "Failed to push stock to ERPNext." },
-      { status: 500 }
-    );
+    return apiErrorResponse("/api/admin/erp/push-stock", err, 500);
   }
 }

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
@@ -123,6 +124,6 @@ export async function GET(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/analytics error:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    return apiErrorResponse("/api/admin/analytics", err, 500);
   }
 }

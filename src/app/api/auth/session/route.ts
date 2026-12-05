@@ -50,9 +50,8 @@ export async function GET(req: NextRequest) {
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (_errorRaw: unknown) {
-    const error = (_errorRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
-    return NextResponse.json(
-      { authenticated: false, error: error.message },
+        return NextResponse.json(
+      { authenticated: false, error: "Session check failed" },
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }

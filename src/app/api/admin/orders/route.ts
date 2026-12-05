@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
@@ -185,7 +186,7 @@ export async function PATCH(req: NextRequest) {
 
       if (bulkErr) {
         console.error("Bulk order update failed:", bulkErr);
-        return NextResponse.json({ error: bulkErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/orders", bulkErr, 500);
       }
 
       const rows = Array.isArray(updatedRows) ? updatedRows : [];
@@ -415,7 +416,7 @@ export async function PATCH(req: NextRequest) {
 
     if (updateErr) {
       console.error("Failed to update order:", updateErr);
-      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/orders", updateErr, 500);
     }
 
     // Append immutable audit trail event (order_shipment_events)

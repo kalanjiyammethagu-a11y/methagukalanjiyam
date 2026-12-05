@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-service";
 import { getERPClient } from "@/lib/erp/erp-client";
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (booksErr) {
-      return NextResponse.json({ error: booksErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/erp/sync-books", booksErr, 500);
     }
 
     const booksToSync: Array<{
@@ -93,6 +94,6 @@ export async function POST(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/erp/sync-books error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return apiErrorResponse("/api/admin/erp/sync-books", err, 500);
   }
 }

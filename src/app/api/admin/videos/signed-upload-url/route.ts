@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-service";
 import { generateSignedVideoUploadUrl } from "@/lib/storage";
@@ -30,9 +31,6 @@ export async function POST(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("POST /api/admin/videos/signed-upload-url error:", err);
-    return NextResponse.json(
-      { error: err.message || "Failed to generate signed video upload URL" },
-      { status: 400 }
-    );
+    return apiErrorResponse("/api/admin/videos/signed-upload-url", err, 400);
   }
 }

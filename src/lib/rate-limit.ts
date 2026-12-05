@@ -3,8 +3,8 @@
  *
  * ⚠️ IMPORTANT: This is a per-process rate limiter. In a serverless or
  * multi-instance deployment, each process maintains its own state.
- * For production, rely on Cloudflare WAF rate limiting rules as the
- * primary defense (see CLOUDFLARE-SETUP.md).
+ * Production deployments MUST use a shared/distributed store (e.g. Redis / Upstash)
+ * or edge WAF rate limiting (see CLOUDFLARE-SETUP.md) for cross-instance enforcement.
  *
  * This module provides a lightweight fallback for:
  * - Local development

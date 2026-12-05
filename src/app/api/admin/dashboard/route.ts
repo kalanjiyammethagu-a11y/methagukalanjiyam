@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
@@ -34,10 +35,10 @@ export async function GET(req: NextRequest) {
     ]);
 
     if (ordersRes.error) {
-      return NextResponse.json({ error: ordersRes.error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/dashboard", ordersRes.error, 500);
     }
     if (booksRes.error) {
-      return NextResponse.json({ error: booksRes.error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/dashboard", booksRes.error, 500);
     }
 
     const orders: Array<{ id: string; order_number: string; status: string; payment_status: string; total_amount: number; created_at: string; shipping_address?: { full_name?: string } | null; order_items?: Array<{ book_id: string; title: string; price?: number; quantity?: number; line_total?: number }> }> = ordersRes.data || [];
@@ -168,6 +169,6 @@ export async function GET(req: NextRequest) {
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("GET /api/admin/dashboard error:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    return apiErrorResponse("/api/admin/dashboard", err, 500);
   }
 }

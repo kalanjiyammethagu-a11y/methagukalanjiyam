@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.error("GET /api/admin/announcements error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
     return NextResponse.json({ announcements: data || [], storage: "table" });
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
       const newItem = { id: crypto.randomUUID(), ...payload };
       const writeErr = await writeFallbackAnnouncements(adminSupabase, [newItem, ...existing]);
       if (writeErr) {
-        return NextResponse.json({ error: writeErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
       revalidatePath("/blog");
       revalidatePath("/");
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       console.error("POST /api/admin/announcements error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
     revalidatePath("/blog");
@@ -209,7 +210,7 @@ export async function PATCH(req: NextRequest) {
       }
       const writeErr = await writeFallbackAnnouncements(adminSupabase, next);
       if (writeErr) {
-        return NextResponse.json({ error: writeErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
       revalidatePath("/blog");
       revalidatePath("/");
@@ -218,7 +219,7 @@ export async function PATCH(req: NextRequest) {
 
     if (error) {
       console.error("PATCH /api/admin/announcements error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
     revalidatePath("/blog");
@@ -270,7 +271,7 @@ export async function PUT(req: NextRequest) {
       const withOrders = reordered.map((item, idx) => ({ ...item, sort_order: idx + 1 }));
       const writeErr = await writeFallbackAnnouncements(adminSupabase, withOrders);
       if (writeErr) {
-        return NextResponse.json({ error: writeErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
       revalidatePath("/blog");
       revalidatePath("/");
@@ -278,7 +279,7 @@ export async function PUT(req: NextRequest) {
     }
 
     if (listErr) {
-      return NextResponse.json({ error: listErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", listErr, 500);
     }
 
     const validIds = new Set<string>((existingRows || []).map((r: { id: string }) => r.id));
@@ -300,7 +301,7 @@ export async function PUT(req: NextRequest) {
 
     const failed = updates.find((r) => Boolean(r.error));
     if (failed?.error) {
-      return NextResponse.json({ error: failed.error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", failed.error, 500);
     }
 
     const { data: refreshed } = await adminSupabase.from("announcements")
@@ -344,7 +345,7 @@ export async function DELETE(req: NextRequest) {
       const next = existing.filter((item) => item.id !== id);
       const writeErr = await writeFallbackAnnouncements(adminSupabase, next);
       if (writeErr) {
-        return NextResponse.json({ error: writeErr.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
       revalidatePath("/blog");
       revalidatePath("/");
@@ -353,7 +354,7 @@ export async function DELETE(req: NextRequest) {
 
     if (error) {
       console.error("DELETE /api/admin/announcements error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
     revalidatePath("/blog");

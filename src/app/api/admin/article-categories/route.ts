@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -97,7 +98,7 @@ export async function POST(req: NextRequest) {
     const nextList = [...current, newCat];
     const saveErr = await saveCategories(adminSupabase, nextList);
     if (saveErr) {
-      return NextResponse.json({ error: saveErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/article-categories", saveErr, 500);
     }
 
     revalidatePath("/blog");
@@ -158,7 +159,7 @@ export async function PATCH(req: NextRequest) {
     const nextList = current.map((c, idx) => (idx === targetIdx ? updatedCat : c));
     const saveErr = await saveCategories(adminSupabase, nextList);
     if (saveErr) {
-      return NextResponse.json({ error: saveErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/article-categories", saveErr, 500);
     }
 
     // Keep matching blog_posts synchronized when a category name changes
@@ -212,7 +213,7 @@ export async function DELETE(req: NextRequest) {
     const nextList = current.filter((c) => c.id !== id);
     const saveErr = await saveCategories(adminSupabase, nextList);
     if (saveErr) {
-      return NextResponse.json({ error: saveErr.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/article-categories", saveErr, 500);
     }
 
     revalidatePath("/blog");

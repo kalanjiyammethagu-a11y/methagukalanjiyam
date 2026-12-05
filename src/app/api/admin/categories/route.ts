@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.error("Failed to fetch admin categories:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/categories", error, 500);
     }
 
     const formatted = (categories || []).map((cat: { id: string; slug: string; name_ta: string; name_en: string; description_ta?: string; description_en?: string; sort_order?: number; is_active?: boolean; book_count?: number; books?: Array<{ count?: number }> }) => ({
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
         );
       }
       console.error("Failed to insert category:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/categories", error, 500);
     }
 
     revalidatePath("/");
@@ -146,7 +147,7 @@ export async function PATCH(req: NextRequest) {
         );
       }
       console.error("Failed to update category:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/categories", error, 500);
     }
 
     revalidatePath("/");
@@ -186,7 +187,7 @@ export async function DELETE(req: NextRequest) {
         .single();
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/categories", error, 500);
       }
 
       revalidatePath("/");
@@ -202,7 +203,7 @@ export async function DELETE(req: NextRequest) {
       .eq("category_id", id);
 
     if (countError) {
-      return NextResponse.json({ error: countError.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/categories", countError, 500);
     }
 
     if (count && count > 0) {
@@ -217,7 +218,7 @@ export async function DELETE(req: NextRequest) {
       .eq("id", id);
 
     if (delError) {
-      return NextResponse.json({ error: delError.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/categories", delError, 500);
     }
 
     revalidatePath("/");

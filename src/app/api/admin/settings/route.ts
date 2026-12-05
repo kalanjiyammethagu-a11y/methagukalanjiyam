@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       console.error("Failed to fetch settings:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse("/api/admin/settings", error, 500);
     }
 
     const settingsMap: Record<string, unknown> = {};
@@ -103,7 +104,7 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       });
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/settings", error, 500);
       }
     }
 
@@ -114,7 +115,7 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       });
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/settings", error, 500);
       }
     }
 
@@ -125,7 +126,7 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       });
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/settings", error, 500);
       }
     }
 
@@ -136,7 +137,7 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       });
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return apiErrorResponse("/api/admin/settings", error, 500);
       }
       revalidatePath("/terms");
     }
