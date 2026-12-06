@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordAuthEvent, rotateAdminOtpChallenge } from "@/lib/auth-service";
 import { sendAdminOtpEmail } from "@/lib/email";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const clientIp = extractTrustedClientIp(req);
+    const otpHourlyLimit = Math.max(1, Number(process.env.ADMIN_OTP_HOURLY_LIMIT || 5) || 5);
+    const ipRl = await checkDistributedRateLimit({
+      key: `admin_resend:ip:${clientIp}`,
+      limit: otpHourlyLimit,
+      windowSeconds: 3600,
+    });
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Hourly OTP resend limit reached. Use a backup code or try again later." },
+        { status: 429 }
+      );
+    }
+
     const rotated = await rotateAdminOtpChallenge(preAuthToken);
     if (!rotated.ok || !rotated.otpCode || !rotated.email) {
       return NextResponse.json(
@@ -24,6 +39,20 @@ export async function POST(req: NextRequest) {
         },
         { status: rotated.status }
       );
+    }
+
+    if (rotated.userId) {
+      const acctRl = await checkDistributedRateLimit({
+        key: `admin_otp_send:acct:${rotated.userId}`,
+        limit: otpHourlyLimit,
+        windowSeconds: 3600,
+      });
+      if (!acctRl.allowed) {
+        return NextResponse.json(
+          { error: "Hourly administrator verification code limit reached. Use a backup code or wait an hour." },
+          { status: 429 }
+        );
+      }
     }
 
     const emailResult = await sendAdminOtpEmail({
@@ -39,10 +68,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
     const userAgent = req.headers.get("user-agent") || undefined;
 
     await recordAuthEvent({

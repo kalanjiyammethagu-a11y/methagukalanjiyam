@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminLoginStep1Schema } from "@/lib/validators/auth";
 import { createAdminSession, issueAdminOtp, recordAuthEvent } from "@/lib/auth-service";
 import { sendAdminOtpEmail } from "@/lib/email";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +44,21 @@ export async function POST(req: NextRequest) {
 
     const { email, password } = parseResult.data;
     const normalizedEmail = email.toLowerCase().trim();
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
+    const clientIp = extractTrustedClientIp(req);
     const userAgent = req.headers.get("user-agent") || "admin-login";
     const isProduction = process.env.NODE_ENV === "production";
+
+    const [ipRl, acctRl] = await Promise.all([
+      checkDistributedRateLimit({ key: `admin_login:ip:${clientIp}`, limit: 10, windowSeconds: 900 }),
+      checkDistributedRateLimit({ key: `admin_login:acct:${normalizedEmail}`, limit: 5, windowSeconds: 900 }),
+    ]);
+    if (!ipRl.allowed || !acctRl.allowed) {
+      await equalizeTiming(startTime);
+      return NextResponse.json(
+        { error: "Too many administrator login attempts. Please wait 15 minutes and try again." },
+        { status: 429 }
+      );
+    }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -103,9 +113,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // When ADMIN_2FA_ENABLED is explicitly set to "false", issue a direct DB-backed admin session after password + role check.
-    if (process.env.ADMIN_2FA_ENABLED === "false") {
-      const { sessionToken } = await createAdminSession(userId, clientIp, userAgent);
+    // When ADMIN_2FA_ENABLED is explicitly set to "false", issue a DB session flagged mfaVerified=false.
+    if (process.env.ADMIN_2FA_ENABLED === "false" && process.env.ADMIN_MFA_REQUIRED !== "true") {
+      const { sessionToken } = await createAdminSession(userId, clientIp, userAgent, false);
 
       await recordAuthEvent({
         userId,
@@ -146,7 +156,21 @@ export async function POST(req: NextRequest) {
       return response;
     }
 
-    // Two-Factor Authentication via Resend Email OTP when ADMIN_2FA_ENABLED !== "false".
+    // Two-Factor Authentication via Resend Email OTP (5/hr per admin cap across login restarts).
+    const otpHourlyLimit = Math.max(1, Number(process.env.ADMIN_OTP_HOURLY_LIMIT || 5) || 5);
+    const otpHourlyRl = await checkDistributedRateLimit({
+      key: `admin_otp_send:acct:${userId}`,
+      limit: otpHourlyLimit,
+      windowSeconds: 3600,
+    });
+    if (!otpHourlyRl.allowed) {
+      await equalizeTiming(startTime);
+      return NextResponse.json(
+        { error: "Hourly administrator verification code limit reached. Use a backup code or wait an hour." },
+        { status: 429 }
+      );
+    }
+
     const { preAuthToken, otpCode, expiresInMinutes } = await issueAdminOtp(
       userId,
       normalizedEmail

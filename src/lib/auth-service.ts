@@ -589,21 +589,34 @@ export interface CreateAdminSessionResult {
 export async function createAdminSession(
   userId: string,
   ipAddress?: string,
-  userAgent?: string
+  userAgent?: string,
+  mfaVerified = true
 ): Promise<CreateAdminSessionResult> {
   const adminSupabase = createAdminClient();
   const rawToken = generateSecureToken(32);
   const sessionTokenHash = await hashSecret(rawToken);
   const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
 
-  await adminSupabase.from("admin_sessions").insert({
+  const { error } = await adminSupabase.from("admin_sessions").insert({
     user_id: userId,
     session_token_hash: sessionTokenHash,
     ip_address: ipAddress || null,
     user_agent: userAgent || null,
+    mfa_verified: mfaVerified,
     last_active_at: new Date().toISOString(),
     expires_at: expiresAt,
   });
+
+  if (error && isSchemaMissingError(error)) {
+    await adminSupabase.from("admin_sessions").insert({
+      user_id: userId,
+      session_token_hash: sessionTokenHash,
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null,
+      last_active_at: new Date().toISOString(),
+      expires_at: expiresAt,
+    });
+  }
 
   const signedToken = await signToken(`${userId}:${rawToken}`);
   return { sessionToken: signedToken, expiresAt };
@@ -624,14 +637,32 @@ export async function validateAdminSession(signedSessionToken: string): Promise<
   const tokenHash = await hashSecret(rawToken);
   const adminSupabase = createAdminClient();
 
-  const { data: session, error } = await adminSupabase.from("admin_sessions")
-    .select("id, expires_at, revoked_at, last_active_at")
+  let { data: session, error } = await adminSupabase
+    .from("admin_sessions")
+    .select("id, expires_at, revoked_at, last_active_at, mfa_verified")
     .eq("session_token_hash", tokenHash)
     .eq("user_id", userId)
     .is("revoked_at", null)
     .maybeSingle();
 
+  if (error && isSchemaMissingError(error)) {
+    ({ data: session, error } = await adminSupabase
+      .from("admin_sessions")
+      .select("id, expires_at, revoked_at, last_active_at")
+      .eq("session_token_hash", tokenHash)
+      .eq("user_id", userId)
+      .is("revoked_at", null)
+      .maybeSingle());
+  }
+
   if (error || !session) return { valid: false };
+
+  if (
+    process.env.ADMIN_MFA_REQUIRED === "true" &&
+    (session as { mfa_verified?: boolean }).mfa_verified === false
+  ) {
+    return { valid: false };
+  }
 
   const now = Date.now();
   if (new Date(session.expires_at).getTime() < now) {
@@ -756,9 +787,22 @@ export interface IssueVerificationTokenOutcome {
 export async function issueUserVerificationToken(
   userId: string,
   email: string,
-  cooldownSeconds = 60
+  cooldownSeconds = 60,
+  maxPer24h = 3
 ): Promise<IssueVerificationTokenOutcome> {
   const adminSupabase = createAdminClient();
+
+  if (maxPer24h > 0) {
+    const dayAgoIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentRows } = await adminSupabase
+      .from("user_verification_tokens")
+      .select("id")
+      .eq("user_id", userId)
+      .gte("created_at", dayAgoIso);
+    if (Array.isArray(recentRows) && recentRows.length >= maxPer24h) {
+      return { issued: false, retryAfterSeconds: 3600 };
+    }
+  }
 
   if (cooldownSeconds > 0) {
     const { data: latestToken } = await adminSupabase.from("user_verification_tokens")
@@ -939,4 +983,209 @@ export async function findAuthUserByEmail(
   }
 
   return null;
+}
+
+// ============================================================================
+// PASSWORD RESET (D2: 3 sent per rolling 7 days per user, 60s cooldown,
+// >=128-bit hashed single-use token, 30-min expiry, revokes all sessions)
+// ============================================================================
+
+const PASSWORD_RESET_MAX_PER_WEEK = Number(process.env.PASSWORD_RESET_MAX_PER_WEEK || 3) || 3;
+const PASSWORD_RESET_COOLDOWN_SEC = Number(process.env.PASSWORD_RESET_COOLDOWN_SEC || 60) || 60;
+const PASSWORD_RESET_EXPIRY_MINUTES = Number(process.env.PASSWORD_RESET_EXPIRY_MINUTES || 30) || 30;
+
+export interface PasswordResetEligibility {
+  allowed: boolean;
+  reason?: "cooldown" | "weekly_limit";
+  retryAfterSeconds?: number;
+  sentInLast7Days: number;
+}
+
+export async function checkPasswordResetEligibility(
+  userId: string
+): Promise<PasswordResetEligibility> {
+  const adminSupabase = createAdminClient();
+  const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data: sends, error } = await adminSupabase
+    .from("password_reset_sends")
+    .select("sent_at")
+    .eq("user_id", userId)
+    .is("cleared_at", null)
+    .gte("sent_at", sevenDaysAgoIso)
+    .order("sent_at", { ascending: false });
+
+  if (error) {
+    // Graceful fallback if migration 038 isn't applied yet: allow and log
+    return { allowed: true, sentInLast7Days: 0 };
+  }
+
+  const rows = Array.isArray(sends) ? sends : [];
+  const count = rows.length;
+  const latest = rows[0]?.sent_at ? new Date(rows[0].sent_at).getTime() : 0;
+
+  if (latest > 0) {
+    const elapsedSec = Math.floor((Date.now() - latest) / 1000);
+    if (elapsedSec >= 0 && elapsedSec < PASSWORD_RESET_COOLDOWN_SEC) {
+      return {
+        allowed: false,
+        reason: "cooldown",
+        retryAfterSeconds: PASSWORD_RESET_COOLDOWN_SEC - elapsedSec,
+        sentInLast7Days: count,
+      };
+    }
+  }
+
+  if (count >= PASSWORD_RESET_MAX_PER_WEEK) {
+    return {
+      allowed: false,
+      reason: "weekly_limit",
+      sentInLast7Days: count,
+    };
+  }
+
+  return { allowed: true, sentInLast7Days: count };
+}
+
+export async function issuePasswordResetToken(
+  userId: string,
+  email: string
+): Promise<{ rawToken: string; expiresInMinutes: number }> {
+  const adminSupabase = createAdminClient();
+  const rawToken = generateSecureToken(32); // 256 bits
+  const hashedToken = await hashSecret(rawToken);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(
+    Date.now() + PASSWORD_RESET_EXPIRY_MINUTES * 60 * 1000
+  ).toISOString();
+
+  // Invalidate any prior unused reset tokens for this user
+  await adminSupabase
+    .from("password_reset_tokens")
+    .update({ revoked_at: nowIso })
+    .eq("user_id", userId)
+    .is("used_at", null)
+    .is("revoked_at", null);
+
+  const { error } = await adminSupabase.from("password_reset_tokens").insert({
+    user_id: userId,
+    email: email.toLowerCase().trim(),
+    hashed_token: hashedToken,
+    expires_at: expiresAt,
+  });
+
+  if (error) {
+    throw new Error(`Failed to persist password reset token: ${error.message}`);
+  }
+
+  return { rawToken, expiresInMinutes: PASSWORD_RESET_EXPIRY_MINUTES };
+}
+
+export async function recordPasswordResetEmailSent(
+  userId: string,
+  email: string,
+  resetByAdmin = false
+): Promise<void> {
+  const adminSupabase = createAdminClient();
+  try {
+    await adminSupabase.from("password_reset_sends").insert({
+      user_id: userId,
+      email: email.toLowerCase().trim(),
+      reset_by_admin: resetByAdmin,
+    });
+  } catch {
+    // Non-blocking if migration 038 is pending
+  }
+}
+
+export async function adminClearPasswordResetCounter(userId: string): Promise<number> {
+  const adminSupabase = createAdminClient();
+  const nowIso = new Date().toISOString();
+  const { data } = await adminSupabase
+    .from("password_reset_sends")
+    .update({ cleared_at: nowIso })
+    .eq("user_id", userId)
+    .is("cleared_at", null)
+    .select("id");
+  return Array.isArray(data) ? data.length : 0;
+}
+
+export async function verifyAndConsumePasswordResetToken(params: {
+  rawToken: string;
+  newPassword: string;
+}): Promise<{ success: boolean; userId?: string; email?: string; error?: string }> {
+  const { rawToken, newPassword } = params;
+  if (!rawToken || rawToken.trim().length < 32) {
+    return { success: false, error: "Invalid or expired password reset link." };
+  }
+
+  const hashedToken = await hashSecret(rawToken.trim());
+  const adminSupabase = createAdminClient();
+
+  const { data: record, error } = await adminSupabase
+    .from("password_reset_tokens")
+    .select("*")
+    .eq("hashed_token", hashedToken)
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .maybeSingle();
+
+  if (error || !record) {
+    return { success: false, error: "Password reset link is invalid or has already been used." };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (new Date(record.expires_at).getTime() < Date.now()) {
+    await adminSupabase
+      .from("password_reset_tokens")
+      .update({ revoked_at: nowIso })
+      .eq("id", record.id);
+    return { success: false, error: "Password reset link has expired. Please request a new one." };
+  }
+
+  // Atomically claim token before changing password
+  const { data: claimed, error: claimErr } = await adminSupabase
+    .from("password_reset_tokens")
+    .update({ used_at: nowIso })
+    .eq("id", record.id)
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (claimErr || !claimed) {
+    return { success: false, error: "Password reset link has already been used." };
+  }
+
+  const { error: pwdErr } = await adminSupabase.auth.admin.updateUserById(record.user_id, {
+    password: newPassword,
+  });
+
+  if (pwdErr) {
+    return { success: false, error: "Failed to update password. Please try again." };
+  }
+
+  // Revoke ALL active sessions for this user (Supabase global sign-out + admin_sessions)
+  try {
+    await adminSupabase.auth.admin.signOut(record.user_id, "global");
+  } catch {
+    // Non-blocking across older Supabase auth client versions
+  }
+  try {
+    await adminSupabase
+      .from("admin_sessions")
+      .update({ revoked_at: nowIso })
+      .eq("user_id", record.user_id)
+      .is("revoked_at", null);
+  } catch {
+    // Non-blocking
+  }
+
+  await recordAuthEvent({
+    userId: record.user_id,
+    email: record.email,
+    eventType: "password_reset_completed",
+  });
+
+  return { success: true, userId: record.user_id, email: record.email };
 }

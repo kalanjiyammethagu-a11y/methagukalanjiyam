@@ -6,11 +6,25 @@ import {
   verifyAdminBackupCode,
   verifyAdminOtp,
 } from "@/lib/auth-service";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = extractTrustedClientIp(req);
+    const verifyRl = await checkDistributedRateLimit({
+      key: `admin_verify_otp:ip:${clientIp}`,
+      limit: 10,
+      windowSeconds: 900,
+    });
+    if (!verifyRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many verification attempts. Please wait 15 minutes and try again." },
+        { status: 429 }
+      );
+    }
+
     const preAuthToken = req.cookies.get("mk_admin_preauth")?.value;
 
     if (!preAuthToken) {
@@ -44,10 +58,6 @@ export async function POST(req: NextRequest) {
       ? await verifyAdminBackupCode(preAuthToken, parsed.backup_code)
       : await verifyAdminOtp(preAuthToken, parsed.otp_code);
 
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
     const userAgent = req.headers.get("user-agent") || undefined;
 
     if (!verification.valid) {
@@ -85,7 +95,8 @@ export async function POST(req: NextRequest) {
     const { sessionToken } = await createAdminSession(
       verification.userId!,
       clientIp,
-      userAgent
+      userAgent,
+      true
     );
 
     await recordAuthEvent({
