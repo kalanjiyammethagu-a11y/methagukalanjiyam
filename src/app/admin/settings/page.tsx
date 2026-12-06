@@ -25,6 +25,22 @@ export default function AdminSettingsPage() {
   const [generatingBackup, setGeneratingBackup] = React.useState(false);
   const [copiedBackup, setCopiedBackup] = React.useState(false);
 
+  // Email quota & admin-assisted user recovery state
+  const [quotaStatus, setQuotaStatus] = React.useState<{
+    dailyUsed: number;
+    dailyCap: number;
+    monthlyUsed: number;
+    monthlyCap: number;
+    criticalReserve: number;
+    alertLevel: "ok" | "warn_70" | "critical_90";
+  } | null>(null);
+  const [authEvents, setAuthEvents] = React.useState<
+    Array<{ id: string; event_type: string; email?: string | null; ip_address?: string | null; created_at: string }>
+  >([]);
+  const [recoveryEmail, setRecoveryEmail] = React.useState("");
+  const [recoveryBusy, setRecoveryBusy] = React.useState(false);
+  const [recoveryResult, setRecoveryResult] = React.useState<string | null>(null);
+
   // Form states
   const [storeName, setStoreName] = React.useState("Methagu Kalanjiyam");
   const [storeNameTa, setStoreNameTa] = React.useState("மேதகு களஞ்சியம்");
@@ -95,6 +111,13 @@ export default function AdminSettingsPage() {
       }
     }
     loadSettings();
+    fetch("/api/admin/security", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((sec) => {
+        if (sec?.quota) setQuotaStatus(sec.quota);
+        if (Array.isArray(sec?.events)) setAuthEvents(sec.events);
+      })
+      .catch(() => {});
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -455,6 +478,127 @@ export default function AdminSettingsPage() {
               <div className="font-bold text-emerald-700 mt-0.5">Offline-Resilient Buffer</div>
             </div>
           </div>
+        </div>
+
+        {/* Section 6A: Resend Quota Guard & Customer Password Reset Recovery */}
+        <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div>
+              <h3 className="font-bold text-base text-gray-900">
+                Email Quota Circuit Breaker &amp; Customer Reset Recovery
+              </h3>
+              <p className="text-xs text-gray-500">
+                Resend Free Plan budget (100/day UTC, 3,000/month, {quotaStatus?.criticalReserve ?? 15} CRITICAL reserve) and admin-assisted D2 password resets.
+              </p>
+            </div>
+            {quotaStatus && (
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold font-mono ${
+                  quotaStatus.alertLevel === "critical_90"
+                    ? "bg-rose-100 text-rose-800 border border-rose-300"
+                    : quotaStatus.alertLevel === "warn_70"
+                      ? "bg-amber-100 text-amber-800 border border-amber-300"
+                      : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                }`}
+              >
+                {quotaStatus.dailyUsed}/{quotaStatus.dailyCap} today • {quotaStatus.monthlyUsed}/{quotaStatus.monthlyCap} month
+              </span>
+            )}
+          </div>
+
+          {quotaStatus && quotaStatus.alertLevel !== "ok" && (
+            <div
+              role="alert"
+              className={`p-3 rounded-xl text-xs font-semibold border ${
+                quotaStatus.alertLevel === "critical_90"
+                  ? "bg-rose-50 border-rose-200 text-rose-900"
+                  : "bg-amber-50 border-amber-200 text-amber-900"
+              }`}
+            >
+              {quotaStatus.alertLevel === "critical_90"
+                ? "CRITICAL QUOTA (>=90%): Non-critical emails throttled; remaining slots reserved for Admin OTP & paid order receipts."
+                : "QUOTA WARNING (>=70%): Tightened public signup/forgot-password limits active automatically."}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-gray-50 p-4 rounded-xl border border-gray-200">
+            <div className="sm:col-span-1">
+              <label htmlFor="recovery-email" className="text-[11px] font-bold text-gray-700 block mb-1">
+                Customer Email (D2 Lockout Recovery)
+              </label>
+              <input
+                id="recovery-email"
+                type="email"
+                value={recoveryEmail}
+                onChange={(e) => setRecoveryEmail(e.target.value)}
+                placeholder="customer@example.com"
+                className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs text-gray-900 min-h-[38px]"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={recoveryBusy || !recoveryEmail.trim()}
+              onClick={async () => {
+                setRecoveryBusy(true);
+                setRecoveryResult(null);
+                try {
+                  const res = await fetch("/api/admin/security", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "clear_reset_counter", email: recoveryEmail.trim() }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  setRecoveryResult(data.message || data.error || "Done");
+                } finally {
+                  setRecoveryBusy(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-100 text-gray-800 text-xs font-bold cursor-pointer min-h-[38px] disabled:opacity-50"
+            >
+              Clear 7-Day Reset Counter
+            </button>
+            <button
+              type="button"
+              disabled={recoveryBusy || !recoveryEmail.trim()}
+              onClick={async () => {
+                setRecoveryBusy(true);
+                setRecoveryResult(null);
+                try {
+                  const res = await fetch("/api/admin/security", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "send_admin_reset_link", email: recoveryEmail.trim() }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  setRecoveryResult(data.message || data.error || "Done");
+                } finally {
+                  setRecoveryBusy(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#0A6847] hover:bg-[#085036] text-white text-xs font-bold cursor-pointer min-h-[38px] disabled:opacity-50"
+            >
+              Send Admin Reset Link (CRITICAL)
+            </button>
+          </div>
+
+          {recoveryResult && (
+            <p className="text-xs font-semibold text-[#0A6847]">{recoveryResult}</p>
+          )}
+
+          {authEvents.length > 0 && (
+            <div className="pt-2">
+              <p className="text-[11px] font-bold text-gray-600 mb-2">Recent Auth Events (Last 20)</p>
+              <div className="max-h-44 overflow-y-auto border border-gray-200 rounded-xl divide-y divide-gray-100 text-[11px]">
+                {authEvents.map((ev) => (
+                  <div key={ev.id} className="px-3 py-1.5 flex items-center justify-between gap-2 bg-white">
+                    <span className="font-mono font-bold text-gray-800">{ev.event_type}</span>
+                    <span className="text-gray-600 truncate max-w-[200px]">{ev.email || "—"}</span>
+                    <span className="text-gray-400 font-mono">{ev.ip_address || "—"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Section 6: Two-Factor Authentication Backup Recovery Codes */}
