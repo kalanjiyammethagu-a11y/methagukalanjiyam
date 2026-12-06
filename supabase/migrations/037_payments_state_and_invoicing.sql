@@ -96,6 +96,8 @@ CREATE TABLE IF NOT EXISTS public.invoice_sequences (
   PRIMARY KEY (series_key, fy)
 );
 
+ALTER TABLE public.invoice_sequences ENABLE ROW LEVEL SECURITY;
+
 CREATE OR REPLACE FUNCTION public.next_invoice_number(
   p_prefix TEXT,
   p_fy TEXT
