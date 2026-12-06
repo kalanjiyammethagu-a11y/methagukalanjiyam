@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  serverExternalPackages: ["pdfkit"],
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
