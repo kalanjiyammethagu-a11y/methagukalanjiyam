@@ -13,11 +13,10 @@ import {
 } from "@/data/hero-slides";
 import { CategoryFilterTabs } from "@/components/home/CategoryFilterTabs";
 import { allBooks, type BookItem } from "@/data/books";
-import { createClient } from "@/lib/supabase/server";
 import { mapDbBookToBookItem } from "@/lib/book-mappers";
+import { getCachedHomePageData } from "@/lib/public-cache";
 import {
   DEFAULT_ANNOUNCEMENTS,
-  fetchActiveAnnouncements,
   type AnnouncementItem,
 } from "@/lib/announcements";
 
@@ -98,37 +97,14 @@ export default async function HomePage() {
   let announcements: AnnouncementItem[] = DEFAULT_ANNOUNCEMENTS;
 
   try {
-    const supabase = await createClient();
-    const [
-      { data: dbBooks },
-      { data: dbPosts },
-      { data: legacyBlogs },
-      { data: dbCategories },
+    const {
+      dbBooks,
+      dbPosts,
+      legacyBlogs,
+      dbCategories,
       liveAnnouncements,
-      { data: spotlightSetting },
-    ] = await Promise.all([
-      supabase.from("books")
-        .select("*, categories(name_ta, name_en, slug)")
-        .eq("status", "published")
-        .order("is_featured", { ascending: false })
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: false }),
-      supabase.from("blog_posts")
-        .select("slug, cover_image_url")
-        .eq("status", "published"),
-      supabase.from("blogs")
-        .select("slug, cover_image")
-        .eq("is_published", true),
-      supabase.from("categories")
-        .select("id, slug, name_ta, name_en, description_ta, description_en, sort_order")
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true }),
-      fetchActiveAnnouncements(supabase),
-      supabase.from("site_settings")
-        .select("value")
-        .eq("key", "home_spotlight")
-        .maybeSingle(),
-    ]);
+      spotlightSetting,
+    } = await getCachedHomePageData();
 
     announcements = liveAnnouncements;
     spotlightBookId = spotlightSetting?.value?.book_id || null;

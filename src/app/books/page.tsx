@@ -2,7 +2,7 @@ import * as React from "react";
 import type { Metadata } from "next";
 import { BooksCatalogClient } from "@/components/books/BooksCatalogClient";
 import { safeJsonLdStringify } from "@/lib/sanitize";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedBooksPageData } from "@/lib/public-cache";
 import { allBooks } from "@/data/books";
 import type { BookCardData } from "@/components/books/BookCard";
 import type { CategoryOption } from "@/components/ui/CategoryPills";
@@ -47,18 +47,7 @@ export default async function BooksPage() {
   let initialCategories: CategoryOption[] = [];
 
   try {
-    const supabase = await createClient();
-    const [{ data: dbBooks }, { data: dbCategories }] = await Promise.all([
-      supabase.from("books")
-        .select("*, categories(name_ta, name_en, slug)")
-        .eq("status", "published")
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: false }),
-      supabase.from("categories")
-        .select("slug, name_ta, name_en, sort_order")
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true }),
-    ]);
+    const { dbBooks, dbCategories } = await getCachedBooksPageData();
 
     if (dbBooks && dbBooks.length > 0) {
       initialBooks = dbBooks.map((b: import("@/lib/book-mappers").DbBookRow) =>

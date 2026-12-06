@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { generateAsciiSlug } from "@/lib/i18n";
@@ -101,6 +101,7 @@ export async function POST(req: NextRequest) {
       return apiErrorResponse("/api/admin/article-categories", saveErr, 500);
     }
 
+    revalidateTag("article_categories");
     revalidatePath("/blog");
     revalidatePath("/admin/articles");
 
@@ -173,6 +174,7 @@ export async function PATCH(req: NextRequest) {
         .eq("category_en", prevCat.name_en);
     }
 
+    revalidateTag("article_categories");
     revalidatePath("/blog");
     revalidatePath("/admin/articles");
 
@@ -216,6 +218,7 @@ export async function DELETE(req: NextRequest) {
       return apiErrorResponse("/api/admin/article-categories", saveErr, 500);
     }
 
+    revalidateTag("article_categories");
     revalidatePath("/blog");
     revalidatePath("/admin/articles");
 

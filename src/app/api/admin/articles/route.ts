@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminBlogPostCreateSchema, adminBlogPostUpdateSchema } from "@/lib/validators/admin";
@@ -199,7 +199,8 @@ export async function POST(req: NextRequest) {
         return apiErrorResponse("/api/admin/articles", error, 500);
       }
 
-      revalidatePath("/blog");
+      revalidateTag("blog_posts");
+    revalidatePath("/blog");
       revalidatePath(`/blog/${generatedSlug}`);
       revalidatePath("/");
 
@@ -209,6 +210,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    revalidateTag("blog_posts");
     revalidatePath("/blog");
     revalidatePath(`/blog/${generatedSlug}`);
     revalidatePath("/");
@@ -409,7 +411,8 @@ export async function PATCH(req: NextRequest) {
         return apiErrorResponse("/api/admin/articles", legacyErr, 500);
       }
 
-      revalidatePath("/blog");
+      revalidateTag("blog_posts");
+    revalidatePath("/blog");
       if (existingLegacy?.slug) revalidatePath(`/blog/${existingLegacy.slug}`);
       if (updates.slug) revalidatePath(`/blog/${updates.slug}`);
       revalidatePath("/");
@@ -429,6 +432,7 @@ export async function PATCH(req: NextRequest) {
       await deleteAdminAsset("blog", existingPost.cover_image_path);
     }
 
+    revalidateTag("blog_posts");
     revalidatePath("/blog");
     if (existingPost?.slug) revalidatePath(`/blog/${existingPost.slug}`);
     if (updatedPost?.slug) revalidatePath(`/blog/${updatedPost.slug}`);
@@ -492,6 +496,7 @@ export async function DELETE(req: NextRequest) {
       await deleteAdminAsset("blog", existingPost.cover_image_path);
     }
 
+    revalidateTag("blog_posts");
     revalidatePath("/blog");
     if (deletedSlug) revalidatePath(`/blog/${deletedSlug}`);
     revalidatePath("/");

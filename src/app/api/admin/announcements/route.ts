@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import {
@@ -131,7 +131,8 @@ export async function POST(req: NextRequest) {
       if (writeErr) {
         return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
-      revalidatePath("/blog");
+      revalidateTag("announcements");
+    revalidatePath("/blog");
       revalidatePath("/");
       return NextResponse.json({ announcement: newItem, message: "Announcement created" }, { status: 201 });
     }
@@ -141,6 +142,7 @@ export async function POST(req: NextRequest) {
       return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
+    revalidateTag("announcements");
     revalidatePath("/blog");
     revalidatePath("/");
 
@@ -212,7 +214,8 @@ export async function PATCH(req: NextRequest) {
       if (writeErr) {
         return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
-      revalidatePath("/blog");
+      revalidateTag("announcements");
+    revalidatePath("/blog");
       revalidatePath("/");
       return NextResponse.json({ announcement: matched, message: "Announcement updated" });
     }
@@ -222,6 +225,7 @@ export async function PATCH(req: NextRequest) {
       return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
+    revalidateTag("announcements");
     revalidatePath("/blog");
     revalidatePath("/");
 
@@ -273,7 +277,8 @@ export async function PUT(req: NextRequest) {
       if (writeErr) {
         return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
-      revalidatePath("/blog");
+      revalidateTag("announcements");
+    revalidatePath("/blog");
       revalidatePath("/");
       return NextResponse.json({ announcements: withOrders, message: "Announcement order updated" });
     }
@@ -309,6 +314,7 @@ export async function PUT(req: NextRequest) {
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false });
 
+    revalidateTag("announcements");
     revalidatePath("/blog");
     revalidatePath("/");
 
@@ -347,7 +353,8 @@ export async function DELETE(req: NextRequest) {
       if (writeErr) {
         return apiErrorResponse("/api/admin/announcements", writeErr, 500);
       }
-      revalidatePath("/blog");
+      revalidateTag("announcements");
+    revalidatePath("/blog");
       revalidatePath("/");
       return NextResponse.json({ message: "Announcement deleted" });
     }
@@ -357,6 +364,7 @@ export async function DELETE(req: NextRequest) {
       return apiErrorResponse("/api/admin/announcements", error, 500);
     }
 
+    revalidateTag("announcements");
     revalidatePath("/blog");
     revalidatePath("/");
 

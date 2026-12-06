@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminVideoSchema, adminVideoUpdateSchema } from "@/lib/validators/admin";
@@ -230,6 +230,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      revalidateTag("videos");
       revalidatePath("/videos");
       revalidatePath("/");
     } catch {}
@@ -367,6 +368,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     try {
+      revalidateTag("videos");
       revalidatePath("/videos");
       revalidatePath("/");
     } catch {}
@@ -414,6 +416,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     try {
+      revalidateTag("videos");
       revalidatePath("/videos");
       revalidatePath("/");
     } catch {}

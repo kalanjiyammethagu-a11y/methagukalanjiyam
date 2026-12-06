@@ -4,7 +4,7 @@ import { VideosCatalogClient } from "@/components/videos/VideosCatalogClient";
 import type { VideoData } from "@/components/videos/VideoCard";
 import { allVideos } from "@/data/videos";
 import { safeJsonLdStringify } from "@/lib/sanitize";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedVideosPageData } from "@/lib/public-cache";
 import { resolveBilingualPair } from "@/lib/i18n";
 import { resolveVideoMedia, resolveVideoPosterUrl } from "@/lib/video-utils";
 
@@ -46,13 +46,8 @@ export default async function VideosPage() {
   let videosList: VideoData[] = allVideos;
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.from("videos")
-      .select("*")
-      .eq("status", "published")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true });
+    const { data } = await getCachedVideosPageData();
+    const error = null;
 
     if (!error && data && data.length > 0) {
       videosList = data.map((row: { id: string; title?: string; title_ta?: string; title_en?: string; description?: string; description_ta?: string; description_en?: string; embed_url?: string; video_url?: string; video_source?: string; video_path?: string; thumbnail_url?: string; poster_url?: string; category?: string; duration?: string; duration_seconds?: number; sort_order?: number; slug?: string; category_en?: string; category_ta?: string; poster_path?: string; poster_alt_ta?: string; poster_alt_en?: string; created_at?: string; is_featured?: boolean }) => {

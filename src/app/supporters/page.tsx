@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SupportersCatalogClient } from "@/components/supporters/SupportersCatalogClient";
 import type { SupporterData } from "@/components/supporters/SupporterCard";
 import { safeJsonLdStringify } from "@/lib/sanitize";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedSupportersPageData } from "@/lib/public-cache";
 import { resolveBilingualPair } from "@/lib/i18n";
 import { getSupabaseStorageUrl } from "@/lib/book-images";
 
@@ -45,13 +45,8 @@ export default async function SupportersPage() {
   let dbSupporters: SupporterData[] = [];
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.from("supporters")
-      .select("*")
-      .eq("status", "published")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: false });
+    const { data } = await getCachedSupportersPageData();
+    const error = null;
 
     if (!error && data && data.length > 0) {
       dbSupporters = data.map((row: { id: string; name?: string; name_ta?: string; name_en?: string; role_title?: string; role_ta?: string; role_en?: string; location?: string; bio?: string; bio_ta?: string; bio_en?: string; photo_url?: string; image_url?: string; website_url?: string; sort_order?: number; tagline_en?: string; tagline_ta?: string; tagline?: string; description_en?: string; description_ta?: string; description?: string; photo_alt_en?: string; photo_alt_ta?: string; avatar_alt_ta?: string; avatar_alt_en?: string; logo_or_photo_url?: string; avatar_url?: string; is_active?: boolean }) => {

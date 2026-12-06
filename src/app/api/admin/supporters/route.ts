@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import {
@@ -194,6 +194,7 @@ export async function POST(req: NextRequest) {
     const newSupporter: AdminSupporter = mapSupabaseSupporterRow(createdRow);
 
     try {
+      revalidateTag("supporters");
       revalidatePath("/supporters");
       revalidatePath("/");
     } catch {
@@ -323,7 +324,8 @@ export async function PATCH(req: NextRequest) {
       }
 
       try {
-        revalidatePath("/supporters");
+        revalidateTag("supporters");
+      revalidatePath("/supporters");
         revalidatePath("/");
       } catch { }
       return NextResponse.json({
@@ -379,6 +381,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     try {
+      revalidateTag("supporters");
       revalidatePath("/supporters");
       revalidatePath("/");
     } catch {
@@ -460,6 +463,7 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
+      revalidateTag("supporters");
       revalidatePath("/supporters");
       revalidatePath("/");
     } catch {

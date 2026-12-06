@@ -1,10 +1,10 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { BlogCatalogClient } from "@/components/blog/BlogCatalogClient";
-import { fetchActiveAnnouncements, type AnnouncementItem } from "@/lib/announcements";
-import { fetchBlogCategories, toArticleCategoryOptions } from "@/lib/blog-categories";
+import type { AnnouncementItem } from "@/lib/announcements";
+import { toArticleCategoryOptions } from "@/lib/blog-categories";
 import { safeJsonLdStringify } from "@/lib/sanitize";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedBlogPageData } from "@/lib/public-cache";
 import type { ArticleCardData } from "@/components/blog/ArticleCard";
 import type { CategoryOption } from "@/components/ui/CategoryPills";
 import { resolveBilingualPair } from "@/lib/i18n";
@@ -55,22 +55,8 @@ export default async function BlogPage() {
   let initialCategories: CategoryOption[] | undefined;
 
   try {
-    const supabase = await createClient();
-    const [{ data: dbPosts }, { data: legacyBlogs }, announcements, managedCategories] =
-      await Promise.all([
-        supabase.from("blog_posts")
-          .select("*")
-          .eq("status", "published")
-          .order("created_at", { ascending: false })
-          .order("published_at", { ascending: false, nullsFirst: false }),
-        supabase.from("blogs")
-          .select("*")
-          .eq("is_published", true)
-          .order("created_at", { ascending: false })
-          .order("published_at", { ascending: false, nullsFirst: false }),
-        fetchActiveAnnouncements(supabase),
-        fetchBlogCategories(supabase),
-      ]);
+    const { dbPosts, legacyBlogs, announcements, managedCategories } =
+      await getCachedBlogPageData();
 
     initialAnnouncements = announcements;
     initialCategories = toArticleCategoryOptions(managedCategories).map((opt) => ({
