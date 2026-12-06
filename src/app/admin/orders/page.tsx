@@ -75,6 +75,7 @@ function mapSupabaseOrder(o: Record<string, unknown> & { id: string; order_numbe
     shipping: Number(o.shipping_fee || 0),
     total: Number(o.total_amount || 0),
     status: rawOrderStatus as OrderStatus,
+    paymentStatus: o.payment_status || "pending",
     paymentMethod: o.payment_status === "paid" ? "upi" : "whatsapp_cod",
     trackingNumber: trackingId,
     courierPartner: courierName,
@@ -153,6 +154,8 @@ function AdminOrdersContent() {
   const [trackingFormError, setTrackingFormError] = React.useState<string | null>(null);
   const [saveWarnings, setSaveWarnings] = React.useState<string[]>([]);
   const [updating, setUpdating] = React.useState(false);
+  const [refundingOrder, setRefundingOrder] = React.useState(false);
+  const [refundReasonInput, setRefundReasonInput] = React.useState("");
 
   const populateTrackingForm = React.useCallback((order: AdminOrder) => {
     setCourierInput(order.courierName || ST_COURIER_DEFAULT_NAME);
@@ -1188,6 +1191,16 @@ function AdminOrdersContent() {
                   <span>Save Tracking & Log Event</span>
                 </button>
 
+                {(selectedOrder.paymentStatus === "paid" ||
+                  selectedOrder.paymentStatus === "refunded") && (
+                  <a
+                    href={`/api/orders/${encodeURIComponent(selectedOrder.orderNumber)}/invoice`}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold transition-all min-h-[44px]"
+                  >
+                    <span>Download Invoice PDF</span>
+                  </a>
+                )}
+
                 <a
                   href={buildBilingualWhatsAppTrackingUrl({
                     customerName: selectedOrder.customerName,
@@ -1208,6 +1221,50 @@ function AdminOrdersContent() {
                   <span>Send WhatsApp Update (TA + EN)</span>
                 </a>
               </div>
+
+              {selectedOrder.paymentStatus === "paid" && (
+                <div className="pt-3 mt-2 border-t border-gray-200 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={refundReasonInput}
+                    onChange={(e) => setRefundReasonInput(e.target.value)}
+                    placeholder="Refund reason (e.g. Out of stock / Customer return)"
+                    className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-rose-200 bg-white text-xs min-h-[40px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={refundingOrder}
+                    onClick={async () => {
+                      if (!selectedOrder || refundingOrder) return;
+                      const reason = refundReasonInput.trim() || "Admin issued full refund";
+                      setRefundingOrder(true);
+                      try {
+                        const res = await fetch("/api/admin/orders/refund", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ orderId: selectedOrder.id, reason }),
+                        });
+                        const d = await res.json();
+                        if (!res.ok) {
+                          setToastMessage(d.error || "Refund failed");
+                        } else {
+                          setToastMessage("Refund processed cleanly.");
+                          setRefundReasonInput("");
+                          await fetchOrders();
+                        }
+                      } catch {
+                        setToastMessage("Network error issuing refund");
+                      } finally {
+                        setRefundingOrder(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold min-h-[40px] cursor-pointer"
+                  >
+                    {refundingOrder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>Issue Full Razorpay Refund</span>
+                  </button>
+                </div>
+              )}
             </form>
 
             {/* Shipment Event History Timeline */}

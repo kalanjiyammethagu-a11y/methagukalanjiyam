@@ -23,6 +23,7 @@ export interface AdminOrder {
   shipping: number;
   total: number;
   status: OrderStatus;
+  paymentStatus?: string;
   paymentMethod: PaymentMethod;
   trackingNumber?: string;
   courierPartner?: string;

@@ -1097,6 +1097,17 @@ function AccountContent() {
                                   </button>
                                 )}
 
+                              {(o.payment_status === "paid" ||
+                                o.payment_status === "refunded" ||
+                                o.payment_status === "partially_refunded") && (
+                                <a
+                                  href={`/api/orders/${encodeURIComponent(o.order_number)}/invoice`}
+                                  className="min-h-[44px] px-2.5 font-bold text-neutral-700 dark:text-zinc-200 hover:underline flex items-center gap-1 font-tamil"
+                                >
+                                  <span>{isTa ? "ரசீது PDF" : "Invoice PDF"}</span>
+                                </a>
+                              )}
+
                               <Link
                                 href={`/orders/${o.order_number}`}
                                 className="min-h-[44px] px-2 font-bold text-[#0A6847] dark:text-emerald-400 hover:underline flex items-center gap-1 font-tamil"

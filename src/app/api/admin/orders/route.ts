@@ -8,6 +8,12 @@ import {
 } from "@/lib/validators/admin";
 import { FEATURE_FLAGS } from "@/lib/features";
 import {
+  canTransitionOrderStatus,
+  canTransitionPaymentStatus,
+} from "@/lib/order-state-machine";
+import { recordOrderStatusHistory } from "@/lib/order-fulfillment";
+import { sendOrderLifecycleEmail } from "@/lib/email";
+import {
   ST_COURIER_DEFAULT_NAME,
   findDuplicateTrackingOrders,
   mapCourierNameToLegacyEnum,
@@ -291,6 +297,32 @@ export async function PATCH(req: NextRequest) {
     const mappedLegacyStatus =
       requestedLegacyStatus || mapShipmentStatusToDbOrderStatus(shipmentStatus);
 
+    if (
+      mappedLegacyStatus &&
+      existingOrder.status &&
+      !canTransitionOrderStatus(existingOrder.status, mappedLegacyStatus)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Invalid order status transition from '${existingOrder.status}' to '${mappedLegacyStatus}'.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      input.paymentStatus &&
+      existingOrder.payment_status &&
+      !canTransitionPaymentStatus(existingOrder.payment_status, input.paymentStatus)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Invalid payment status transition from '${existingOrder.payment_status}' to '${input.paymentStatus}'.`,
+        },
+        { status: 400 }
+      );
+    }
+
     const trackingUrl = resolveCourierTrackingUrl(courierName);
 
     let shippedAt: string | null | undefined = existingOrder.shipped_at ?? existingOrder.dispatched_at ?? null;
@@ -447,6 +479,49 @@ export async function PATCH(req: NextRequest) {
 
     if (eventErr && !isSchemaMissingError(eventErr)) {
       console.warn("Failed to record order_shipment_events audit entry:", eventErr);
+    }
+
+    await recordOrderStatusHistory(adminSupabase, {
+      orderId: input.orderId,
+      fromStatus: existingOrder.status,
+      toStatus: mappedLegacyStatus || existingOrder.status,
+      fromPaymentStatus: existingOrder.payment_status,
+      toPaymentStatus: input.paymentStatus || existingOrder.payment_status,
+      actorType: "admin",
+      actorId: auth.userId || null,
+      note: eventNote,
+    });
+
+    if (
+      (mappedLegacyStatus === "dispatched" && existingOrder.status !== "dispatched") ||
+      (mappedLegacyStatus === "delivered" && existingOrder.status !== "delivered")
+    ) {
+      try {
+        const { data: emailMeta } = await adminSupabase
+          .from("orders")
+          .select("user_id, guest_email, tracking_token")
+          .eq("id", input.orderId)
+          .maybeSingle();
+        let toEmail = emailMeta?.guest_email || null;
+        if (!toEmail && emailMeta?.user_id) {
+          const { data: u } = await adminSupabase.auth.admin.getUserById(emailMeta.user_id);
+          toEmail = u?.user?.email || null;
+        }
+        if (toEmail) {
+          const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || "https://methagukalanjiyam.in").replace(/\/$/, "");
+          const tokenQs = emailMeta?.tracking_token
+            ? `?token=${encodeURIComponent(emailMeta.tracking_token)}`
+            : "";
+          await sendOrderLifecycleEmail({
+            to: toEmail,
+            orderNumber: existingOrder.order_number,
+            event: mappedLegacyStatus === "delivered" ? "delivered" : "shipped",
+            trackingNumber: trackingId,
+            courierName,
+            trackingUrl: `${siteBase}/orders/${encodeURIComponent(existingOrder.order_number)}${tokenQs}`,
+          });
+        }
+      } catch {}
     }
 
     // Fetch chronological event history to return back to admin UI

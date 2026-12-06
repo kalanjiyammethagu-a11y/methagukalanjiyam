@@ -34,6 +34,8 @@ import {
   normalizeShipmentStatus,
   resolveCourierTrackingUrl,
 } from "@/lib/tracking";
+import { canCustomerCancelOrder, canRetryOrderPayment } from "@/lib/order-state-machine";
+import { RazorpayCheckout } from "@/components/checkout/RazorpayCheckout";
 
 interface ShipmentEventView {
   id: string;
@@ -104,6 +106,16 @@ function OrderConfirmationContent() {
   const [phoneVerifyInput, setPhoneVerifyInput] = React.useState("");
   const [verifyingPhone, setVerifyingPhone] = React.useState(false);
   const [copiedTracking, setCopiedTracking] = React.useState(false);
+  const [cancellingOrder, setCancellingOrder] = React.useState(false);
+  const [cancelFeedback, setCancelFeedback] = React.useState<string | null>(null);
+  const [retrySession, setRetrySession] = React.useState<{
+    order_id: string;
+    order_number: string;
+    razorpay_order_id: string;
+    amount: number;
+    key_id: string;
+  } | null>(null);
+  const [initializingRetry, setInitializingRetry] = React.useState(false);
 
   const loadOrder = React.useCallback(
     async (phoneSuffix?: string) => {
@@ -164,6 +176,54 @@ function OrderConfirmationContent() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleInitRetryPayment = async () => {
+    if (!order || initializingRetry) return;
+    setInitializingRetry(true);
+    setCancelFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.order_number)}/retry`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCancelFeedback(data.error || (isTa ? "மீண்டும் முயற்சிக்க முடியவில்லை." : "Could not initialize retry."));
+      } else {
+        setRetrySession(data);
+      }
+    } catch {
+      setCancelFeedback(isTa ? "பிணையப் பிழை ஏற்பட்டது." : "Network error preparing payment retry.");
+    } finally {
+      setInitializingRetry(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (!order || cancellingOrder) return;
+    setCancellingOrder(true);
+    setCancelFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.order_number)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Cancelled by customer before dispatch" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCancelFeedback(data.error || (isTa ? "ரத்து செய்ய முடியவில்லை." : "Could not cancel order."));
+      } else {
+        setCancelFeedback(
+          data.message ||
+            (isTa ? "ஆர்டர் ரத்து செய்யப்பட்டது." : "Order cancelled successfully.")
+        );
+        await loadOrder();
+      }
+    } catch {
+      setCancelFeedback(isTa ? "பிணையப் பிழை ஏற்பட்டது." : "Network error cancelling order.");
+    } finally {
+      setCancellingOrder(false);
+    }
   };
 
   if (loading) {
@@ -251,6 +311,20 @@ function OrderConfirmationContent() {
 
             {/* Print & Action Buttons */}
             <div className="flex flex-wrap items-center gap-2.5 shrink-0 print:hidden">
+              {(order.payment_status === "paid" ||
+                order.payment_status === "refunded" ||
+                order.payment_status === "partially_refunded") &&
+                order.is_authorized !== false && (
+                  <a
+                    href={`/api/orders/${encodeURIComponent(order.order_number)}/invoice${
+                      urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""
+                    }`}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm min-h-[44px]"
+                  >
+                    <span>{isTa ? "PDF ரசீது" : "Download Invoice (PDF)"}</span>
+                  </a>
+                )}
+
               <button
                 type="button"
                 onClick={handlePrint}
@@ -306,6 +380,77 @@ function OrderConfirmationContent() {
               </div>
             </div>
           )}
+
+          {order.is_authorized !== false &&
+            (canRetryOrderPayment(order.status, order.payment_status) ||
+              canCustomerCancelOrder(order.status, order.shipment_status) ||
+              order.payment_status === "refunded" ||
+              order.payment_status === "partially_refunded") && (
+              <div className="mt-4 pt-3 border-t border-white/15 space-y-2.5 print:hidden">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {canRetryOrderPayment(order.status, order.payment_status) && !retrySession && (
+                    <button
+                      type="button"
+                      disabled={initializingRetry}
+                      onClick={handleInitRetryPayment}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold cursor-pointer min-h-[44px]"
+                    >
+                      {initializingRetry ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <span>{isTa ? "கட்டணத்தை மீண்டும் முயற்சிக்கவும்" : "Retry Payment"}</span>
+                      )}
+                    </button>
+                  )}
+                  {canCustomerCancelOrder(order.status, order.shipment_status) && (
+                    <button
+                      type="button"
+                      disabled={cancellingOrder}
+                      onClick={handleCancelOrder}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer min-h-[44px]"
+                    >
+                      {cancellingOrder ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <span>{isTa ? "ஆர்டரை ரத்து செய்" : "Cancel Order"}</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {retrySession && (
+                  <div className="bg-white/10 rounded-xl p-3">
+                    <RazorpayCheckout
+                      orderId={retrySession.order_id}
+                      orderNumber={retrySession.order_number}
+                      razorpayOrderId={retrySession.razorpay_order_id}
+                      amount={retrySession.amount}
+                      keyId={retrySession.key_id}
+                      prefill={{
+                        name: order.shipping_address?.full_name,
+                        contact: order.shipping_address?.phone,
+                      }}
+                      onSuccess={() => {
+                        setRetrySession(null);
+                        loadOrder();
+                      }}
+                    />
+                  </div>
+                )}
+
+                {(order.payment_status === "refunded" || order.payment_status === "partially_refunded") && (
+                  <p className="text-xs text-amber-200 font-tamil">
+                    {isTa
+                      ? "பணம் திரும்பப் பெறப்பட்டது: 5–7 வேலை நாட்களில் உங்கள் வங்கி/UPI கணக்கில் வரவு வைக்கப்படும்."
+                      : "Refund processed/initiated: funds typically reflect in your original payment method within 5–7 working days."}
+                  </p>
+                )}
+
+                {cancelFeedback && (
+                  <p className="text-xs text-emerald-100 font-tamil">{cancelFeedback}</p>
+                )}
+              </div>
+            )}
         </div>
 
         {/* Customer Shipment & Courier Tracking Panel */}
