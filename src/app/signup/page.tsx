@@ -42,6 +42,17 @@ function SignUpContent() {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [cooldown, setCooldown] = React.useState(0);
   const [resendMessage, setResendMessage] = React.useState<string | null>(null);
+  const [website, setWebsite] = React.useState("");
+  const [formToken, setFormToken] = React.useState("");
+
+  React.useEffect(() => {
+    fetch("/api/auth/form-token", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.form_token) setFormToken(String(data.form_token));
+      })
+      .catch(() => {});
+  }, []);
 
   // Cooldown timer for resend button on step 3
   React.useEffect(() => {
@@ -116,6 +127,8 @@ function SignUpContent() {
           full_name: fullName.trim(),
           locale: userLocale,
           accepted_terms: true,
+          website,
+          form_token: formToken || undefined,
         }),
       });
 
@@ -156,7 +169,11 @@ function SignUpContent() {
       const res = await fetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          website,
+          form_token: formToken || undefined,
+        }),
       });
 
       const data = await res.json();
@@ -254,6 +271,18 @@ function SignUpContent() {
                 >
                   {isTa ? "மின்னஞ்சல் முகவரி" : "Email Address"} *
                 </label>
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="signup-website">Website</label>
+                  <input
+                    id="signup-website"
+                    type="text"
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={website}
+                    onChange={(e) => setWebsite(e.target.value)}
+                  />
+                </div>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#888888]" />
                   <input

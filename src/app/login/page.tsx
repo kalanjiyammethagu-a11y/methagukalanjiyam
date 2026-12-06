@@ -41,6 +41,17 @@ function LoginForm() {
   const [resendingEmail, setResendingEmail] = React.useState(false);
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [website, setWebsite] = React.useState("");
+  const [formToken, setFormToken] = React.useState("");
+
+  React.useEffect(() => {
+    fetch("/api/auth/form-token", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.form_token) setFormToken(String(data.form_token));
+      })
+      .catch(() => {});
+  }, []);
 
   React.useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -55,7 +66,11 @@ function LoginForm() {
       const res = await fetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          website,
+          form_token: formToken || undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       setServerSuccess(
@@ -183,6 +198,8 @@ function LoginForm() {
             full_name: fullName.trim(),
             locale: isTa ? "ta" : "en",
             accepted_terms: true,
+            website,
+            form_token: formToken || undefined,
           }),
         });
 
@@ -379,22 +396,30 @@ function LoginForm() {
                     <span>{serverError}</span>
                   </div>
                   {showResendVerification && (
-                    <button
-                      type="button"
-                      disabled={resendCooldown > 0 || resendingEmail}
-                      onClick={handleResendVerification}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 text-xs font-bold hover:bg-rose-100/60 dark:hover:bg-rose-900/50 disabled:opacity-60 cursor-pointer min-h-[36px]"
-                    >
-                      <span>
-                        {resendCooldown > 0
-                          ? isTa
-                            ? `${resendCooldown} வினாடிகளில் மீண்டும் அனுப்பலாம்`
-                            : `Resend verification in ${resendCooldown}s`
-                          : isTa
-                            ? "சரிபார்ப்பு இணைப்பை மீண்டும் அனுப்புக"
-                            : "Resend verification email"}
-                      </span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={resendCooldown > 0 || resendingEmail}
+                        onClick={handleResendVerification}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 text-xs font-bold hover:bg-rose-100/60 dark:hover:bg-rose-900/50 disabled:opacity-60 cursor-pointer min-h-[36px]"
+                      >
+                        <span>
+                          {resendCooldown > 0
+                            ? isTa
+                              ? `${resendCooldown} வினாடிகளில் மீண்டும் அனுப்பலாம்`
+                              : `Resend verification in ${resendCooldown}s`
+                            : isTa
+                              ? "சரிபார்ப்பு இணைப்பை மீண்டும் அனுப்புக"
+                              : "Resend verification email"}
+                        </span>
+                      </button>
+                      <Link
+                        href="/verify-email"
+                        className="inline-flex items-center px-2.5 py-1.5 text-xs font-semibold text-rose-900 dark:text-rose-200 underline min-h-[36px]"
+                      >
+                        {isTa ? "தவறான மின்னஞ்சலை மாற்றவும்" : "Mistyped email?"}
+                      </Link>
+                    </div>
                   )}
                 </div>
               )}
@@ -504,9 +529,31 @@ function LoginForm() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="login-password" className="text-xs font-bold text-[#222222] dark:text-zinc-200 font-tamil block">
-                  {isTa ? "கடவுச்சொல் (Password)" : "Password"}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="login-password" className="text-xs font-bold text-[#222222] dark:text-zinc-200 font-tamil block">
+                    {isTa ? "கடவுச்சொல் (Password)" : "Password"}
+                  </label>
+                  {tab === "login" && (
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs font-semibold text-[#0A6847] dark:text-emerald-400 hover:underline font-tamil"
+                    >
+                      {isTa ? "கடவுச்சொல் மறந்ததா?" : "Forgot password?"}
+                    </Link>
+                  )}
+                </div>
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="login-website">Website</label>
+                  <input
+                    id="login-website"
+                    type="text"
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={website}
+                    onChange={(e) => setWebsite(e.target.value)}
+                  />
+                </div>
                 <input
                   id="login-password"
                   type="password"

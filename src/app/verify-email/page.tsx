@@ -4,7 +4,16 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, AlertCircle, Loader2, ArrowRight, RefreshCw, Mail } from "lucide-react";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ArrowRight,
+  RefreshCw,
+  Mail,
+  ShieldCheck,
+  Pencil,
+} from "lucide-react";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -12,26 +21,50 @@ function VerifyEmailContent() {
   const queryStatus = searchParams.get("status");
   const queryMessage = searchParams.get("message");
 
-  const [status, setStatus] = React.useState<"loading" | "success" | "error" | "prompt">(
+  // Scanner-safe confirm page: when ?token=... is present, wait for explicit user click ("confirm")
+  const [status, setStatus] = React.useState<"confirm" | "loading" | "success" | "error" | "prompt">(
     queryStatus === "success"
       ? "success"
       : queryStatus === "error"
         ? "error"
         : token
-          ? "loading"
+          ? "confirm"
           : "prompt"
   );
   const [message, setMessage] = React.useState<string>(
     queryMessage ||
-    (queryStatus === "success"
-      ? "உங்கள் மின்னஞ்சல் வெற்றிகரமாக உறுதிப்படுத்தப்பட்டது! இப்போது நீங்கள் உள்நுழையலாம். (Email verified successfully)"
-      : "")
+      (queryStatus === "success"
+        ? "உங்கள் மின்னஞ்சல் வெற்றிகரமாக உறுதிப்படுத்தப்பட்டது! இப்போது நீங்கள் உள்நுழையலாம். (Email verified successfully)"
+        : "")
   );
 
+  const [website, setWebsite] = React.useState("");
+  const [formToken, setFormToken] = React.useState("");
+
+  // Resend state
   const [resendEmail, setResendEmail] = React.useState("");
   const [resendLoading, setResendLoading] = React.useState(false);
   const [resendCooldown, setResendCooldown] = React.useState(0);
   const [resendMessage, setResendMessage] = React.useState<string | null>(null);
+
+  // Mistyped email correction state
+  const [showCorrectEmail, setShowCorrectEmail] = React.useState(false);
+  const [currentEmail, setCurrentEmail] = React.useState("");
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newEmail, setNewEmail] = React.useState("");
+  const [updateLoading, setUpdateLoading] = React.useState(false);
+  const [updateStatus, setUpdateStatus] = React.useState<{ type: "ok" | "err"; text: string } | null>(
+    null
+  );
+
+  React.useEffect(() => {
+    fetch("/api/auth/form-token", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.form_token) setFormToken(String(data.form_token));
+      })
+      .catch(() => {});
+  }, []);
 
   React.useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -39,44 +72,29 @@ function VerifyEmailContent() {
     return () => clearInterval(t);
   }, [resendCooldown]);
 
-  // If token is in query param, verify it
-  React.useEffect(() => {
-    if (!token || queryStatus) return;
+  const handleConfirmToken = async () => {
+    if (!token || status === "loading") return;
+    setStatus("loading");
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
 
-    let isMounted = true;
-
-    async function verify() {
-      try {
-        const res = await fetch("/api/auth/verify-email", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-
-        const data = await res.json();
-
-        if (!isMounted) return;
-
-        if (res.ok && data.success) {
-          setStatus("success");
-          setMessage("உங்கள் மின்னஞ்சல் வெற்றிகரமாக உறுதிப்படுத்தப்பட்டது! (Email verified successfully)");
-        } else {
-          setStatus("error");
-          setMessage(data.error || "சரிபார்ப்பு இணைப்பு காலாவதியாகிவிட்டது அல்லது தவறானது.");
-        }
-      } catch {
-        if (!isMounted) return;
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setStatus("success");
+        setMessage("உங்கள் மின்னஞ்சல் வெற்றிகரமாக உறுதிப்படுத்தப்பட்டது! (Email verified successfully)");
+      } else {
         setStatus("error");
-        setMessage("இணைப்பை சரிபார்க்கும் போது பிழை ஏற்பட்டது. தயவுசெய்து மீண்டும் முயற்சிக்கவும்.");
+        setMessage(data.error || "சரிபார்ப்பு இணைப்பு காலாவதியாகிவிட்டது அல்லது தவறானது.");
       }
+    } catch {
+      setStatus("error");
+      setMessage("இணைப்பை சரிபார்க்கும் போது பிழை ஏற்பட்டது. தயவுசெய்து மீண்டும் முயற்சிக்கவும்.");
     }
-
-    verify();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [token, queryStatus]);
+  };
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,19 +107,68 @@ function VerifyEmailContent() {
       const res = await fetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resendEmail.trim() }),
+        body: JSON.stringify({
+          email: resendEmail.trim(),
+          website,
+          form_token: formToken || undefined,
+        }),
       });
 
       const data = await res.json();
       setResendMessage(
         data.message ||
-        "சரிபார்ப்பு இணைப்பு உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்டது. (Verification link sent if eligible.)"
+          "சரிபார்ப்பு இணைப்பு உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்டது. (Verification link sent if eligible.)"
       );
       setResendCooldown(60);
     } catch {
       setResendMessage("பிழை ஏற்பட்டது. தயவுசெய்து சிறிது நேரம் கழித்து முயற்சிக்கவும்.");
     } finally {
       setResendLoading(false);
+    }
+  };
+
+  const handleCorrectEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (updateLoading) return;
+    setUpdateLoading(true);
+    setUpdateStatus(null);
+
+    try {
+      const res = await fetch("/api/auth/update-unverified-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: currentEmail.trim().toLowerCase(),
+          password: currentPassword,
+          new_email: newEmail.trim().toLowerCase(),
+          website,
+          form_token: formToken || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setUpdateStatus({
+          type: "ok",
+          text:
+            data.message ||
+            "உங்கள் புதிய மின்னஞ்சலுக்கு சரிபார்ப்பு இணைப்பு அனுப்பப்பட்டுள்ளது. (Verification link sent to your updated email.)",
+        });
+        setCurrentEmail(newEmail.trim().toLowerCase());
+        setCurrentPassword("");
+        setNewEmail("");
+      } else {
+        setUpdateStatus({
+          type: "err",
+          text: data.error || "மின்னஞ்சலை மாற்ற முடியவில்லை. உங்கள் விவரங்களைச் சரிபார்க்கவும்.",
+        });
+      }
+    } catch {
+      setUpdateStatus({
+        type: "err",
+        text: "நெட்வொர்க் பிழை. மீண்டும் முயற்சிக்கவும்.",
+      });
+    } finally {
+      setUpdateLoading(false);
     }
   };
 
@@ -118,6 +185,28 @@ function VerifyEmailContent() {
             priority
           />
         </div>
+
+        {status === "confirm" && (
+          <div className="space-y-4 py-2">
+            <div className="h-14 w-14 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#0A6847] dark:text-emerald-400 mx-auto flex items-center justify-center ring-8 ring-emerald-50 dark:ring-emerald-950/20">
+              <ShieldCheck className="h-8 w-8" />
+            </div>
+            <h2 className="text-lg font-bold text-[#111111] dark:text-white font-tamil">
+              மின்னஞ்சல் சரிபார்ப்பை உறுதிப்படுத்தவும்
+            </h2>
+            <p className="text-xs text-[#555555] dark:text-zinc-300 leading-relaxed font-tamil">
+              உங்கள் கணக்கைச் செயல்படுத்த கீழே உள்ள பொத்தானைச் சொடுக்கவும். Click below to confirm and verify your email address.
+            </p>
+            <button
+              type="button"
+              onClick={handleConfirmToken}
+              className="w-full min-h-[44px] h-11 rounded-xl bg-[#0A6847] hover:bg-[#085036] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer font-tamil"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>உறுதிப்படுத்துக (Verify My Email)</span>
+            </button>
+          </div>
+        )}
 
         {status === "loading" && (
           <div className="space-y-4 py-6">
@@ -157,12 +246,13 @@ function VerifyEmailContent() {
         )}
 
         {(status === "error" || status === "prompt") && (
-          <div className="space-y-5 py-4">
+          <div className="space-y-5 py-2">
             <div
-              className={`h-14 w-14 rounded-full mx-auto flex items-center justify-center ring-8 ${status === "error"
-                ? "bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 ring-rose-50 dark:ring-rose-950/20"
-                : "bg-emerald-100 dark:bg-emerald-950/60 text-[#0A6847] dark:text-emerald-400 ring-emerald-50 dark:ring-emerald-950/20"
-                }`}
+              className={`h-14 w-14 rounded-full mx-auto flex items-center justify-center ring-8 ${
+                status === "error"
+                  ? "bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 ring-rose-50 dark:ring-rose-950/20"
+                  : "bg-emerald-100 dark:bg-emerald-950/60 text-[#0A6847] dark:text-emerald-400 ring-emerald-50 dark:ring-emerald-950/20"
+              }`}
             >
               {status === "error" ? (
                 <AlertCircle className="h-8 w-8" />
@@ -182,8 +272,20 @@ function VerifyEmailContent() {
                 : "புதிய சரிபார்ப்பு இணைப்பைப் பெற உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சலை உள்ளிடவும். Enter your email to receive a new verification link."}
             </p>
 
-            {/* Resend link form */}
             <form onSubmit={handleResend} className="space-y-3 pt-2 text-left">
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="verify-website">Website</label>
+                <input
+                  id="verify-website"
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </div>
+
               <label
                 htmlFor="resend-email"
                 className="block text-xs font-semibold text-[#444444] dark:text-[#bbbbbb] font-tamil"
@@ -227,6 +329,65 @@ function VerifyEmailContent() {
               </button>
             </form>
 
+            {/* Mistyped email correction toggle */}
+            <div className="pt-2 text-left border-t border-black/10 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowCorrectEmail((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A6847] dark:text-emerald-400 hover:underline cursor-pointer min-h-[36px]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>தவறான மின்னஞ்சலை மாற்றவும் (Mistyped your email? Fix it)</span>
+              </button>
+
+              {showCorrectEmail && (
+                <form onSubmit={handleCorrectEmail} className="mt-3 space-y-2.5 p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10">
+                  <input
+                    type="email"
+                    required
+                    value={currentEmail}
+                    onChange={(e) => setCurrentEmail(e.target.value)}
+                    placeholder="Current registered email"
+                    className="w-full h-10 px-3 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#222222] text-xs outline-none focus:border-[#0A6847]"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Account password"
+                    className="w-full h-10 px-3 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#222222] text-xs outline-none focus:border-[#0A6847]"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="Corrected email address"
+                    className="w-full h-10 px-3 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#222222] text-xs outline-none focus:border-[#0A6847]"
+                  />
+                  {updateStatus && (
+                    <p
+                      className={`text-xs font-tamil ${
+                        updateStatus.type === "ok"
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {updateStatus.text}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={updateLoading}
+                    className="w-full h-10 rounded-xl bg-[#0A6847] hover:bg-[#085036] disabled:opacity-55 text-white font-bold text-xs cursor-pointer"
+                  >
+                    {updateLoading ? "Updating..." : "Update Email & Resend Verification"}
+                  </button>
+                </form>
+              )}
+            </div>
+
             <div className="pt-2 border-t border-black/10 dark:border-white/10">
               <Link
                 href="/login"
@@ -255,4 +416,3 @@ export default function VerifyEmailPage() {
     </React.Suspense>
   );
 }
-

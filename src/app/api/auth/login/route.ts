@@ -2,12 +2,26 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { userSignInSchema } from "@/lib/validators/auth";
 import { recordAuthEvent } from "@/lib/auth-service";
-import { Database } from "@/types/database";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
+import { normalizeEmailAddress } from "@/lib/abuse-protection";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = extractTrustedClientIp(req);
+    const ipRl = await checkDistributedRateLimit({
+      key: `login:ip:${clientIp}`,
+      limit: Number(process.env.LOGIN_IP_15M_LIMIT || 25) || 25,
+      windowSeconds: 900,
+    });
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts. Please wait a few minutes before retrying." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSeconds || 60) } }
+      );
+    }
+
     let body: unknown;
     try {
       body = await req.json();
@@ -27,11 +41,19 @@ export async function POST(req: NextRequest) {
     }
 
     const { email, password } = parseResult.data;
-    const normalizedEmail = email.toLowerCase().trim();
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
+    const normalizedEmail = normalizeEmailAddress(email);
+    const acctRl = await checkDistributedRateLimit({
+      key: `login:acct:${normalizedEmail}`,
+      limit: Number(process.env.LOGIN_ACCT_15M_LIMIT || 12) || 12,
+      windowSeconds: 900,
+    });
+    if (!acctRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts for this account. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(acctRl.retryAfterSeconds || 60) } }
+      );
+    }
+
     const userAgent = req.headers.get("user-agent") || null;
 
     const response = NextResponse.json(

@@ -6,7 +6,9 @@ import {
   issueUserVerificationToken,
   recordAuthEvent,
 } from "@/lib/auth-service";
-import { sendVerificationEmail } from "@/lib/email";
+import { sendVerificationEmail, getEmailQuotaStatus } from "@/lib/email";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
+import { checkInvisibleBotFilters, normalizeEmailAddress } from "@/lib/abuse-protection";
 
 export const dynamic = "force-dynamic";
 
@@ -34,15 +36,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { email } = parseResult.data;
-    const normalizedEmail = email.toLowerCase().trim();
+    const { email, website, form_token } = parseResult.data;
+    const normalizedEmail = normalizeEmailAddress(email);
+    const clientIp = extractTrustedClientIp(req);
+    const userAgent = req.headers.get("user-agent") || null;
+
+    const bot = checkInvisibleBotFilters({ honeypot: website, formToken: form_token, userAgent });
+    if (!bot.ok) {
+      return NextResponse.json(
+        {
+          success: true,
+          cooldownSeconds: COOLDOWN_SECONDS,
+          message:
+            "If your account is registered and pending verification, a confirmation link has been sent to your inbox.",
+        },
+        { status: 200 }
+      );
+    }
+
+    const quota = await getEmailQuotaStatus();
+    const ipRl = await checkDistributedRateLimit({
+      key: `resend_verify:ip:${clientIp}`,
+      limit: Math.max(2, Math.floor(5 * quota.tightenFactor)),
+      windowSeconds: 3600,
+    });
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many verification resend attempts. Please wait before trying again." },
+        { status: 429 }
+      );
+    }
+
     const adminSupabase = createAdminClient();
     const appUrl = resolvePublicAppUrl(req);
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
-    const userAgent = req.headers.get("user-agent") || null;
 
     const user = await findAuthUserByEmail(adminSupabase, normalizedEmail);
 

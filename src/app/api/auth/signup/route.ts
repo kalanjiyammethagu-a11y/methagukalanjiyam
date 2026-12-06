@@ -6,7 +6,18 @@ import {
   issueUserVerificationToken,
   recordAuthEvent,
 } from "@/lib/auth-service";
-import { sendVerificationEmail, sendAlreadyRegisteredEmail } from "@/lib/email";
+import {
+  getEmailQuotaStatus,
+  sendVerificationEmail,
+  sendAlreadyRegisteredEmail,
+} from "@/lib/email";
+import { checkDistributedRateLimit, extractTrustedClientIp } from "@/lib/distributed-rate-limit";
+import {
+  canonicalMailboxKey,
+  checkInvisibleBotFilters,
+  isDisposableEmailDomain,
+  normalizeEmailAddress,
+} from "@/lib/abuse-protection";
 
 export const dynamic = "force-dynamic";
 
@@ -54,15 +65,82 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { email, password, full_name, locale } = parseResult.data;
-    const normalizedEmail = email.toLowerCase().trim();
+    const { email, password, full_name, locale, website, form_token } = parseResult.data;
+    const normalizedEmail = normalizeEmailAddress(email);
+    const userAgent = req.headers.get("user-agent") || null;
+
+    const botCheck = checkInvisibleBotFilters({ honeypot: website, formToken: form_token, userAgent });
+    if (!botCheck.ok) {
+      await equalizeTiming(startTime);
+      return NextResponse.json(
+        {
+          success: true,
+          autoSignedIn: false,
+          requiresEmailVerification: true,
+          message: NEUTRAL_SIGNUP_MESSAGE,
+        },
+        { status: 200 }
+      );
+    }
+
+    if (isDisposableEmailDomain(normalizedEmail)) {
+      await equalizeTiming(startTime);
+      return NextResponse.json(
+        { error: "Please register with a permanent, non-disposable email address." },
+        { status: 400 }
+      );
+    }
+
+    const clientIp = extractTrustedClientIp(req);
+    if (process.env.SIGNUP_LIMITS_ON !== "false") {
+      const quota = await getEmailQuotaStatus();
+      const hourlyCap = Math.max(
+        2,
+        Math.floor((Number(process.env.SIGNUP_IP_HOURLY_LIMIT || 5) || 5) * quota.tightenFactor)
+      );
+      const dailyCap = Math.max(
+        5,
+        Math.floor((Number(process.env.SIGNUP_IP_DAILY_LIMIT || 20) || 20) * quota.tightenFactor)
+      );
+      const [ipHourRl, ipDayRl, globalRl] = await Promise.all([
+        checkDistributedRateLimit({ key: `signup:ip_hr:${clientIp}`, limit: hourlyCap, windowSeconds: 3600 }),
+        checkDistributedRateLimit({ key: `signup:ip_day:${clientIp}`, limit: dailyCap, windowSeconds: 86400 }),
+        checkDistributedRateLimit({
+          key: "signup:global:hr",
+          limit: Math.max(5, Math.floor((Number(process.env.SIGNUP_GLOBAL_HOURLY_LIMIT || 30) || 30) * quota.tightenFactor)),
+          windowSeconds: 3600,
+        }),
+      ]);
+
+      if (!ipHourRl.allowed || !ipDayRl.allowed || !globalRl.allowed) {
+        await equalizeTiming(startTime);
+        return NextResponse.json(
+          { error: "Too many signup attempts. Please wait before trying again." },
+          { status: 429 }
+        );
+      }
+
+      const mboxRl = await checkDistributedRateLimit({
+        key: `signup:mbox:${canonicalMailboxKey(normalizedEmail)}`,
+        limit: 2,
+        windowSeconds: 86400,
+      });
+      if (!mboxRl.allowed) {
+        await equalizeTiming(startTime);
+        return NextResponse.json(
+          {
+            success: true,
+            autoSignedIn: false,
+            requiresEmailVerification: true,
+            message: NEUTRAL_SIGNUP_MESSAGE,
+          },
+          { status: 200 }
+        );
+      }
+    }
+
     const adminSupabase = createAdminClient();
     const appUrl = resolvePublicAppUrl(req);
-    const clientIp =
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
-    const userAgent = req.headers.get("user-agent") || null;
 
     // 1. Check if account already exists (RPC / paginated lookup across all auth.users pages)
     const existingUser = await findAuthUserByEmail(adminSupabase, normalizedEmail);
@@ -73,12 +151,13 @@ export async function POST(req: NextRequest) {
         existingUser.user_metadata?.email_verified !== false;
 
       if (!isAlreadyVerified) {
-        // Account exists but hasn't verified email yet: resend verification respecting 60s cooldown
+        // Squatting/spam defense: 1 unauthenticated verification resend per 24h on duplicate signup
         try {
           const outcome = await issueUserVerificationToken(
             existingUser.id,
             normalizedEmail,
-            60
+            60,
+            1
           );
           if (outcome.issued && outcome.rawToken) {
             const verifyUrl = `${appUrl}/verify-email?token=${outcome.rawToken}`;
