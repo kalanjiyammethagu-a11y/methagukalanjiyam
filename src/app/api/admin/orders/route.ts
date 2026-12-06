@@ -94,19 +94,28 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    const summaryForDupCheck = normalizedOrders.map((o) => ({
-      id: o.id,
-      orderNumber: o.order_number,
-      trackingId: o.tracking_id || o.tracking_number,
-      trackingNumber: o.tracking_number,
-    }));
+    const byTracking = new Map<string, Array<{ id: string; orderNumber: string }>>();
+    for (const o of normalizedOrders) {
+      const norm = normalizeTrackingId(o.tracking_id || o.tracking_number || "");
+      if (!norm) continue;
+      const list = byTracking.get(norm);
+      if (list) {
+        list.push({ id: o.id, orderNumber: o.order_number });
+      } else {
+        byTracking.set(norm, [{ id: o.id, orderNumber: o.order_number }]);
+      }
+    }
 
     const duplicateWarnings: Record<string, string[]> = {};
     for (const o of normalizedOrders) {
-      const tid = o.tracking_id || o.tracking_number;
-      const dups = findDuplicateTrackingOrders(tid, o.id, summaryForDupCheck);
-      if (dups.length > 0) {
-        duplicateWarnings[o.id] = dups.map((d) => d.orderNumber);
+      const norm = normalizeTrackingId(o.tracking_id || o.tracking_number || "");
+      if (!norm) continue;
+      const matches = byTracking.get(norm);
+      if (matches && matches.length > 1) {
+        const others = matches.filter((m) => m.id !== o.id).map((m) => m.orderNumber);
+        if (others.length > 0) {
+          duplicateWarnings[o.id] = others;
+        }
       }
     }
 
