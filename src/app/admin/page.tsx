@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import {
   TrendingUp,
   ShoppingBag,
@@ -49,19 +50,30 @@ export default function AdminDashboardPage() {
   const [restockedToast, setRestockedToast] = React.useState<string | null>(null);
 
   const fetchDashboard = React.useCallback(async () => {
-    setLoading(true);
+    const cached = readAdminCache<DashboardResponse>("dashboard");
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setErrorMsg(null);
     try {
       const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setErrorMsg(err.error || "Failed to load live dashboard metrics from Supabase.");
+        if (!cached) {
+          const err = await res.json().catch(() => ({}));
+          setErrorMsg(err.error || "Failed to load live dashboard metrics from Supabase.");
+        }
         return;
       }
       const json = (await res.json()) as DashboardResponse;
       setData(json);
+      writeAdminCache("dashboard", json);
     } catch {
-      setErrorMsg("Network error loading dashboard data.");
+      if (!cached) {
+        setErrorMsg("Network error loading dashboard data.");
+      }
     } finally {
       setLoading(false);
     }

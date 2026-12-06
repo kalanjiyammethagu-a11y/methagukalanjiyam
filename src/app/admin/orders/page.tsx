@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import {
   ShoppingBag,
   Search,
@@ -175,18 +176,28 @@ function AdminOrdersContent() {
   );
 
   const fetchOrders = React.useCallback(async () => {
-    setLoading(true);
+    const cached = readAdminCache<AdminOrder[]>("orders");
+    if (cached) {
+      setOrders(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await fetch("/api/admin/orders");
       if (res.ok) {
         const data = await res.json();
         if (data.orders && Array.isArray(data.orders)) {
-          setOrders(data.orders.map(mapSupabaseOrder));
+          const mapped = data.orders.map(mapSupabaseOrder);
+          setOrders(mapped);
+          writeAdminCache("orders", mapped);
           return;
         }
       }
     } catch {}
-    setOrders([]);
+    if (!cached) {
+      setOrders([]);
+    }
   }, []);
 
   React.useEffect(() => {

@@ -3,6 +3,7 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 import * as React from "react";
 import Image from "next/image";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import {
   Film,
   Search,
@@ -123,14 +124,23 @@ export default function AdminVideosPage() {
 
   // Load videos on mount
   const fetchVideos = async () => {
-    try {
+    const cached = readAdminCache<{ videos: AdminVideoItem[]; usingFallback: boolean }>("videos");
+    if (cached) {
+      setVideos(cached.videos);
+      setUsingFallback(cached.usingFallback);
+      setLoading(false);
+    } else {
       setLoading(true);
+    }
+    try {
       const res = await fetch("/api/admin/videos");
       if (res.ok) {
         const data = await res.json();
         if (data.videos) {
+          const fallback = Boolean(data.usingFallback);
           setVideos(data.videos);
-          setUsingFallback(Boolean(data.usingFallback));
+          setUsingFallback(fallback);
+          writeAdminCache("videos", { videos: data.videos, usingFallback: fallback });
         }
       }
     } catch (err) {

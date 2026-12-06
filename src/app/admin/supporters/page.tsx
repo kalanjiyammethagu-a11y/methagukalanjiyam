@@ -3,6 +3,7 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 import * as React from "react";
 import Image from "next/image";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import {
   Users,
   Search,
@@ -170,6 +171,10 @@ export default function AdminSupportersPage() {
 
   // Fetch supporters on mount
   React.useEffect(() => {
+    const cached = readAdminCache<AdminSupporter[]>("supporters");
+    if (cached) {
+      setSupporters(cached);
+    }
     async function loadSupporters() {
       try {
         const res = await fetch("/api/admin/supporters");
@@ -177,12 +182,13 @@ export default function AdminSupportersPage() {
           const data = await res.json();
           if (Array.isArray(data.supporters)) {
             setSupporters(data.supporters);
+            writeAdminCache("supporters", data.supporters);
             return;
           }
         }
-        showToast("Failed to load supporters from Supabase.");
+        if (!cached) showToast("Failed to load supporters from Supabase.");
       } catch {
-        showToast("Network error loading supporters.");
+        if (!cached) showToast("Network error loading supporters.");
       }
     }
     loadSupporters();

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { clearAllAdminCache } from "@/lib/admin-swr";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -97,17 +98,25 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const lastVerifiedAtRef = React.useRef<number>(0);
 
   // Fail-closed runtime verification against DB admin_sessions + profiles.role === 'admin'
+  // Throttled to once per 60s across sidebar tab switches; every mutation API still runs requireAdmin().
   React.useEffect(() => {
     if (pathname === "/admin/login") return;
+    if (Date.now() - lastVerifiedAtRef.current < 60_000) return;
     let cancelled = false;
 
     async function verifySession() {
       try {
         const res = await fetch("/api/auth/admin/session", { cache: "no-store" });
-        if (!cancelled && (res.status === 401 || res.status === 403)) {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          lastVerifiedAtRef.current = 0;
+          clearAllAdminCache();
           router.replace("/admin/login");
+        } else if (res.ok) {
+          lastVerifiedAtRef.current = Date.now();
         }
       } catch {
         // Offline/transient error will still be gated by server requireAdmin() on every mutation
@@ -121,6 +130,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   }, [pathname, router]);
 
   const handleAdminSignOut = async () => {
+    lastVerifiedAtRef.current = 0;
+    clearAllAdminCache();
     try {
       await fetch("/api/auth/admin/logout", { method: "POST" });
     } catch {}

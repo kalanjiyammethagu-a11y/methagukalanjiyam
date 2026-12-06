@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import { useSearchParams } from "next/navigation";
 import {
   BookOpen,
@@ -284,7 +285,19 @@ function AdminBooksContent() {
   });
 
   const fetchBooks = React.useCallback(async () => {
-    setLoading(true);
+    const cachedBooks = readAdminCache<{ books: AdminBook[]; spotlightBookId: string | null }>("books");
+    const cachedCats = readAdminCache<AdminCategoryItem[]>("categories");
+    if (cachedBooks) {
+      setBooks(cachedBooks.books);
+      setSpotlightBookId(cachedBooks.spotlightBookId);
+      setUsingFallback(false);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    if (cachedCats) {
+      setCategoriesList(cachedCats);
+    }
     try {
       const [res, catRes] = await Promise.all([
         fetch("/api/admin/books"),
@@ -294,21 +307,27 @@ function AdminBooksContent() {
         const catData = await catRes.json().catch(() => ({}));
         if (Array.isArray(catData.categories)) {
           setCategoriesList(catData.categories);
+          writeAdminCache("categories", catData.categories);
         }
       }
       if (res.ok) {
         const data = await res.json();
         if (data.books && Array.isArray(data.books)) {
-          setBooks(data.books.map(mapSupabaseBook));
-          setSpotlightBookId(data.spotlightBookId || null);
+          const mapped = data.books.map(mapSupabaseBook);
+          const spotlight = data.spotlightBookId || null;
+          setBooks(mapped);
+          setSpotlightBookId(spotlight);
+          writeAdminCache("books", { books: mapped, spotlightBookId: spotlight });
           setUsingFallback(false);
           setLoading(false);
           return;
         }
       }
     } catch { }
-    setBooks([]);
-    setUsingFallback(true);
+    if (!cachedBooks) {
+      setBooks([]);
+      setUsingFallback(true);
+    }
     setLoading(false);
   }, []);
 

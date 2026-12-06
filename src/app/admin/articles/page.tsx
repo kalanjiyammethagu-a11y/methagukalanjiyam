@@ -3,6 +3,7 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 
 import * as React from "react";
 import Image from "next/image";
+import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
 import Link from "next/link";
 import {
   FileText,
@@ -224,7 +225,17 @@ export default function AdminArticlesPage() {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const fetchArticles = React.useCallback(async () => {
-    setLoading(true);
+    const cachedArticles = readAdminCache<ArticleItem[]>("articles");
+    const cachedCats = readAdminCache<ManagedBlogCategory[]>("article_categories");
+    if (cachedArticles) {
+      setArticles(cachedArticles);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    if (cachedCats && cachedCats.length > 0) {
+      setBlogCategories(cachedCats);
+    }
     try {
       const [res, catRes] = await Promise.all([
         fetch("/api/admin/articles"),
@@ -234,21 +245,24 @@ export default function AdminArticlesPage() {
         const catData = await catRes.json().catch(() => ({}));
         if (Array.isArray(catData.categories) && catData.categories.length > 0) {
           setBlogCategories(catData.categories);
+          writeAdminCache("article_categories", catData.categories);
         }
       }
       if (res.ok) {
         const data = await res.json();
         if (data.articles && Array.isArray(data.articles)) {
-          setArticles(data.articles.map(mapSupabaseBlog));
+          const mapped = data.articles.map(mapSupabaseBlog);
+          setArticles(mapped);
+          writeAdminCache("articles", mapped);
           setLoading(false);
           return;
         }
       }
-      showToast("Failed to load articles from database.");
+      if (!cachedArticles) showToast("Failed to load articles from database.");
     } catch {
-      showToast("Network error loading articles from database.");
+      if (!cachedArticles) showToast("Network error loading articles from database.");
     }
-    setArticles([]);
+    if (!cachedArticles) setArticles([]);
     setLoading(false);
   }, []);
 

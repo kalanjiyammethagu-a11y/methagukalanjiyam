@@ -662,6 +662,9 @@ export interface AdminAuthResult {
  * Strict fail-closed server-side admin authorization validator.
  * Rejects unverified sessions (401) and non-admin roles (403).
  */
+const ADMIN_AUTH_CACHE_TTL_MS = 15_000;
+const adminAuthCache = new Map<string, { result: AdminAuthResult; expiresAt: number }>();
+
 export async function requireAdmin(cookieOrReq: string | { cookies?: { get?: (name: string) => { value?: string } | undefined } } | null | undefined): Promise<AdminAuthResult> {
   let adminCookie: string | undefined;
 
@@ -675,8 +678,15 @@ export async function requireAdmin(cookieOrReq: string | { cookies?: { get?: (na
     return { authorized: false, status: 401, error: "Unauthorized: Missing admin session" };
   }
 
+  const cacheKey = await hashSecret(adminCookie);
+  const cached = adminAuthCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result;
+  }
+
   const { valid, userId } = await validateAdminSession(adminCookie);
   if (!valid || !userId) {
+    adminAuthCache.delete(cacheKey);
     return { authorized: false, status: 401, error: "Unauthorized: Invalid or expired admin session" };
   }
 
@@ -695,12 +705,19 @@ export async function requireAdmin(cookieOrReq: string | { cookies?: { get?: (na
       return { authorized: false, status: 403, error: "Forbidden: Admin role required" };
     }
 
-    return {
+    const result: AdminAuthResult = {
       authorized: true,
       status: 200,
       userId: profile.id,
       user: { id: profile.id, role: profile.role },
     };
+
+    if (adminAuthCache.size >= 200) {
+      adminAuthCache.clear();
+    }
+    adminAuthCache.set(cacheKey, { result, expiresAt: Date.now() + ADMIN_AUTH_CACHE_TTL_MS });
+
+    return result;
   } catch (_errRaw: unknown) {
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("[requireAdmin] Verification error:", err?.message);
@@ -709,6 +726,9 @@ export async function requireAdmin(cookieOrReq: string | { cookies?: { get?: (na
 }
 
 export async function revokeAdminSession(signedSessionToken: string): Promise<void> {
+  const cacheKey = await hashSecret(signedSessionToken);
+  adminAuthCache.delete(cacheKey);
+
   const payload = await verifySignedToken(signedSessionToken);
   if (!payload) return;
 
