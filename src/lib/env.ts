@@ -15,11 +15,14 @@ const envSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   RAZORPAY_AUTO_CAPTURE: z.enum(["true", "false"]).default("true"),
 
-  SELLER_LEGAL_NAME: z.string().default("Methagu Kalanjiyam"),
+  SELLER_LEGAL_NAME: z.string().default("Methagu Kalanjiyam (Deepak Haarvin S)"),
   SELLER_GSTIN: z.string().optional(),
   SELLER_PAN: z.string().optional(),
+  SELLER_UDYAM_NUMBER: z.string().default("UDYAM-TN-18-0101323"),
   SELLER_STATE: z.string().default("Tamil Nadu"),
-  SELLER_ADDRESS: z.string().default("Chennai, Tamil Nadu, India"),
+  SELLER_ADDRESS: z
+    .string()
+    .default("211/1, South Street, Kanarpatti, Manur, Tirunelveli, Tamil Nadu - 627201"),
   INVOICE_PREFIX: z.string().default("MK"),
   INVOICE_TAX_MODE: z.enum(["bill_of_supply", "tax_invoice"]).default("bill_of_supply"),
 

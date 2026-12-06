@@ -11,6 +11,7 @@ export interface SellerInvoiceConfig {
   state: string;
   gstin: string | null;
   pan: string | null;
+  udyamNumber?: string | null;
   supportEmail: string;
   prefix: string;
   creditNotePrefix: string;
@@ -51,6 +52,7 @@ export interface InvoiceSnapshot {
     state: string;
     gstin: string | null;
     pan: string | null;
+    udyamNumber?: string | null;
     supportEmail: string;
   };
   buyer: {
@@ -91,12 +93,17 @@ export function getSellerInvoiceConfig(): SellerInvoiceConfig {
       : 0;
 
   return {
-    legalName: process.env.SELLER_LEGAL_NAME || "Methagu Kalanjiyam",
-    address: process.env.SELLER_ADDRESS || "Chennai, Tamil Nadu, India",
+    legalName: process.env.SELLER_LEGAL_NAME || "Methagu Kalanjiyam (Deepak Haarvin S)",
+    address:
+      process.env.SELLER_ADDRESS ||
+      "211/1, South Street, Kanarpatti, Manur, Tirunelveli, Tamil Nadu - 627201",
     state: process.env.SELLER_STATE || "Tamil Nadu",
     gstin: process.env.SELLER_GSTIN?.trim() || null,
     pan: process.env.SELLER_PAN?.trim() || null,
-    supportEmail: process.env.RESEND_FROM_EMAIL?.match(/<([^>]+)>/)?.[1] || "support@methagukalanjiyam.in",
+    udyamNumber: process.env.SELLER_UDYAM_NUMBER?.trim() || "UDYAM-TN-18-0101323",
+    supportEmail:
+      process.env.RESEND_FROM_EMAIL?.match(/<([^>]+)>/)?.[1] ||
+      "support@methagukalanjiyam.in",
     prefix,
     creditNotePrefix: `${prefix}-CN`,
     taxMode,
@@ -376,6 +383,7 @@ export function buildInvoiceSnapshot(params: {
       state: cfg.state,
       gstin: cfg.gstin,
       pan: cfg.pan,
+      udyamNumber: cfg.udyamNumber || null,
       supportEmail: cfg.supportEmail,
     },
     buyer: {
@@ -487,6 +495,9 @@ export async function generateInvoicePdfBuffer(snapshot: InvoiceSnapshot): Promi
     drawText(snapshot.seller.address, 40, doc.y, { width: 240 });
     if (snapshot.seller.gstin) drawText(`GSTIN: ${snapshot.seller.gstin}`, 40, doc.y, { width: 240 });
     if (snapshot.seller.pan) drawText(`PAN: ${snapshot.seller.pan}`, 40, doc.y, { width: 240 });
+    if (snapshot.seller.udyamNumber) {
+      drawText(`Udyam Reg: ${snapshot.seller.udyamNumber}`, 40, doc.y, { width: 240 });
+    }
     drawText(`Support: ${snapshot.seller.supportEmail}`, 40, doc.y, { width: 240 });
     const leftEndY = doc.y;
 
