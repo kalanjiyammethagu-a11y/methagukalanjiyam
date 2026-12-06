@@ -99,7 +99,7 @@ describe("Resend email verification dispatch & secret-redaction guarantees", () 
     }
   });
 
-  it("handles mocked Resend sendAlreadyRegisteredEmail safely", async () => {
+  it("suppresses duplicate-registration emails by default and dispatches when RESEND_SEND_DUP_NOTICE=true", async () => {
     const sent: EmailSendPayload[] = [];
     _setEmailTransportForTests({
       async send(payload) {
@@ -108,14 +108,29 @@ describe("Resend email verification dispatch & secret-redaction guarantees", () 
       },
     });
 
-    const res = await sendAlreadyRegisteredEmail({
-      to: "existing@example.com",
-      loginUrl: "https://methagukalanjiyam.in/login",
-    });
+    const prevFlag = process.env.RESEND_SEND_DUP_NOTICE;
+    delete process.env.RESEND_SEND_DUP_NOTICE;
+    try {
+      const suppressed = await sendAlreadyRegisteredEmail({
+        to: "existing@example.com",
+        loginUrl: "https://methagukalanjiyam.in/login",
+      });
+      assert.equal(suppressed.success, true);
+      assert.equal(suppressed.skippedReason, "dup_notice_suppressed_for_quota");
+      assert.equal(sent.length, 0);
 
-    assert.equal(res.success, true);
-    assert.equal(sent.length, 1);
-    assert.ok(sent[0].html.includes("existing@example.com"));
+      process.env.RESEND_SEND_DUP_NOTICE = "true";
+      const res = await sendAlreadyRegisteredEmail({
+        to: "existing@example.com",
+        loginUrl: "https://methagukalanjiyam.in/login",
+      });
+      assert.equal(res.success, true);
+      assert.equal(sent.length, 1);
+      assert.ok(sent[0].html.includes("existing@example.com"));
+    } finally {
+      if (prevFlag === undefined) delete process.env.RESEND_SEND_DUP_NOTICE;
+      else process.env.RESEND_SEND_DUP_NOTICE = prevFlag;
+    }
   });
 
   it("enforces email_confirm: false on signup and blocks unverified login without auto-signin", () => {
