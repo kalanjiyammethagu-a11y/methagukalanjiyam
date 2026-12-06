@@ -4,6 +4,7 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 import * as React from "react";
 import Image from "next/image";
 import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
+import { AdminTableSkeletonRows } from "@/components/admin/AdminSkeletons";
 import {
   Film,
   Search,
@@ -680,7 +681,13 @@ export default function AdminVideosPage() {
       {/* Videos List Table */}
       <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
         {loading ? (
-          <div className="p-12 text-center text-xs text-gray-400">Loading videos...</div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <tbody className="divide-y divide-gray-100">
+                <AdminTableSkeletonRows rows={5} cols={5} />
+              </tbody>
+            </table>
+          </div>
         ) : filteredVideos.length === 0 ? (
           <div className="p-12 text-center text-xs text-gray-400">No videos found.</div>
         ) : (

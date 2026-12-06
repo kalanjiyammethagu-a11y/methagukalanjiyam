@@ -4,6 +4,7 @@ import { getSupabaseStorageUrl } from "@/lib/book-images";
 import * as React from "react";
 import Image from "next/image";
 import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
+import { AdminTableSkeletonRows } from "@/components/admin/AdminSkeletons";
 import Link from "next/link";
 import {
   FileText,
@@ -1021,12 +1022,7 @@ export default function AdminArticlesPage() {
             </thead>
             <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="py-16 text-center text-gray-400">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-[#0A6847]" />
-                    Loading archival articles...
-                  </td>
-                </tr>
+                <AdminTableSkeletonRows rows={6} cols={6} />
               ) : filteredArticles.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-gray-400">

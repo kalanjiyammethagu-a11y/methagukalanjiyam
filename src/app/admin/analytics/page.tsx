@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AdminCardsSkeleton } from "@/components/admin/AdminSkeletons";
 import { MapPin, Download, Loader2 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 
@@ -97,10 +98,7 @@ export default function AdminAnalyticsPage() {
       )}
 
       {loading ? (
-        <div className="p-16 text-center text-xs text-gray-400 bg-white rounded-2xl border border-gray-200">
-          <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-[#0A6847]" />
-          Computing live store analytics from database...
-        </div>
+        <AdminCardsSkeleton cards={3} />
       ) : data ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

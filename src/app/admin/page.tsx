@@ -321,9 +321,13 @@ export default function AdminDashboardPage() {
           </div>
           <div className="pt-2 overflow-x-auto">
             {loading ? (
-              <div className="h-52 flex items-center justify-center text-xs text-gray-400">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                Loading revenue data...
+              <div className="h-52 flex items-end justify-between gap-2 sm:gap-5 px-2 border-b border-gray-200 pb-2 animate-pulse">
+                {[45, 70, 55, 85, 60, 90].map((h, i) => (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
+                    <div style={{ height: `${h}%` }} className="w-full max-w-[44px] rounded-t-xl bg-gray-200" />
+                    <div className="h-3 w-8 rounded bg-gray-100" />
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="h-52 min-w-[260px] flex items-end justify-between gap-2 sm:gap-5 px-1 sm:px-2 border-b border-gray-200 pb-2">
@@ -363,7 +367,17 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
           {loading ? (
-            <div className="py-10 text-center text-xs text-gray-400">Loading order items...</div>
+            <div className="space-y-3 animate-pulse">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 p-2.5">
+                  <div className="h-10 w-8 rounded bg-gray-200 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 w-3/4 rounded bg-gray-200" />
+                    <div className="h-3 w-1/2 rounded bg-gray-100" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : topSellingBooks.length === 0 ? (
             <div className="py-10 text-center text-xs text-gray-500">No recorded book sales yet.</div>
           ) : (

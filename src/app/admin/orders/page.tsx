@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { readAdminCache, writeAdminCache } from "@/lib/admin-swr";
+import { AdminTableSkeletonRows } from "@/components/admin/AdminSkeletons";
 import {
   ShoppingBag,
   Search,
@@ -682,12 +683,7 @@ function AdminOrdersContent() {
             </thead>
             <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
               {loading ? (
-                <tr>
-                  <td colSpan={9} className="py-16 text-center text-gray-400">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-[#0A6847]" />
-                    Loading orders...
-                  </td>
-                </tr>
+                <AdminTableSkeletonRows rows={6} cols={9} />
               ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-16 text-center text-gray-400">
