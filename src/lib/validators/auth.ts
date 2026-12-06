@@ -51,6 +51,8 @@ export const userSignUpSchema = z
     accepted_terms: z.literal(true, {
       errorMap: () => ({ message: "You must agree to the Terms & Conditions" }),
     }),
+    website: z.string().max(100).optional(),
+    form_token: z.string().max(120).optional(),
   })
   .strict();
 
@@ -64,6 +66,40 @@ export const userSignInSchema = z
 export const resendVerificationSchema = z
   .object({
     email: z.string().trim().email("Please enter a valid email address").max(150),
+    website: z.string().max(100).optional(),
+    form_token: z.string().max(120).optional(),
+  })
+  .strict();
+
+export const forgotPasswordSchema = z
+  .object({
+    email: z.string().trim().email("Please enter a valid email address").max(150),
+    website: z.string().max(100).optional(),
+    form_token: z.string().max(120).optional(),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(32, "Invalid reset token").max(200),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters long")
+      .max(100)
+      .regex(
+        PASSWORD_REGEX,
+        "Password must contain at least one uppercase letter, one lowercase letter, and one number"
+      ),
+  })
+  .strict();
+
+export const updateUnverifiedEmailSchema = z
+  .object({
+    email: z.string().trim().email("Please enter a valid current email address").max(150),
+    password: z.string().min(1, "Password is required").max(100),
+    new_email: z.string().trim().email("Please enter a valid new email address").max(150),
+    website: z.string().max(100).optional(),
+    form_token: z.string().max(120).optional(),
   })
   .strict();
 
