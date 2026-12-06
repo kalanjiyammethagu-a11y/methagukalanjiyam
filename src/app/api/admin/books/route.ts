@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-service";
 import { adminBookCreateSchema, adminBookUpdateSchema } from "@/lib/validators/admin";
@@ -268,6 +268,7 @@ export async function POST(req: NextRequest) {
     // Invalidate public caches
     revalidatePath("/books");
     revalidatePath(`/books/${generatedSlug}`);
+    revalidateTag("books");
     revalidatePath("/");
 
     return NextResponse.json(
@@ -503,6 +504,7 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/books");
     if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
     if (updatedBook?.slug) revalidatePath(`/books/${updatedBook.slug}`);
+    revalidateTag("books");
     revalidatePath("/");
 
     return NextResponse.json({
@@ -576,7 +578,8 @@ export async function DELETE(req: NextRequest) {
       revalidatePath("/books");
       if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
       revalidatePath("/blog");
-      revalidatePath("/");
+      revalidateTag("books");
+    revalidatePath("/");
 
       return NextResponse.json({
         message: `Book moved to draft status to protect ${orderItemsCount} historical order record(s).`,
@@ -607,6 +610,7 @@ export async function DELETE(req: NextRequest) {
     revalidatePath("/books");
     if (existingBook?.slug) revalidatePath(`/books/${existingBook.slug}`);
     revalidatePath("/blog");
+    revalidateTag("books");
     revalidatePath("/");
 
     return NextResponse.json({ message: "Book deleted successfully" });
