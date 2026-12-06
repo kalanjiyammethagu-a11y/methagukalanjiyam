@@ -7,7 +7,7 @@ const rootDir = process.cwd();
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "next/server" || specifier === "next/cache" || specifier === "next/navigation") {
+    if (specifier === "next/server" || specifier === "next/cache" || specifier === "next/navigation" || specifier === "next/headers") {
       return nextResolve(`${specifier}.js`, context);
     }
     if (specifier.startsWith("@/")) {
