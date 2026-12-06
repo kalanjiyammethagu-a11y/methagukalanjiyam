@@ -10,8 +10,10 @@ export { verifyPaymentSignature, verifyWebhookSignature } from "./crypto";
  * Validates server-side Razorpay credentials
  */
 export function getRazorpayCredentials() {
-  const keyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const serverKey = process.env.RAZORPAY_KEY_ID?.trim();
+  const publicKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim();
+  const keyId = serverKey || publicKey;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
   if (!keyId || !keySecret) {
     throw new Error(
@@ -19,7 +21,140 @@ export function getRazorpayCredentials() {
     );
   }
 
-  return { keyId, keySecret };
+  if (serverKey && publicKey && serverKey !== publicKey) {
+    throw new Error(
+      "RAZORPAY_KEY_ID and NEXT_PUBLIC_RAZORPAY_KEY_ID mismatch."
+    );
+  }
+
+  const isLive = keyId.startsWith("rzp_live_");
+  const isTest = keyId.startsWith("rzp_test_");
+  if (!isLive && !isTest && process.env.NODE_ENV === "production") {
+    throw new Error("Invalid Razorpay key_id prefix in production (expected rzp_live_ or rzp_test_).");
+  }
+
+  return { keyId, keySecret, mode: (isLive ? "live" : isTest ? "test" : "unknown") as "live" | "test" | "unknown" };
+}
+
+export async function fetchRazorpayPayment(paymentId: string): Promise<{
+  id: string;
+  order_id: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  method?: string;
+} | null> {
+  if (
+    (process.env.ALLOW_MOCK_CHECKOUT === "true" && process.env.NODE_ENV !== "production") ||
+    process.env.NODE_ENV === "test"
+  ) {
+    return null;
+  }
+  try {
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim() || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim();
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keyId || !keySecret || keyId.includes("mock") || keySecret.includes("mock")) {
+      return null;
+    }
+    const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { Authorization: authHeader },
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function captureRazorpayPayment(
+  paymentId: string,
+  amountPaise: number,
+  currency = "INR"
+): Promise<{ ok: boolean; status?: string; error?: string }> {
+  if (
+    (process.env.ALLOW_MOCK_CHECKOUT === "true" && process.env.NODE_ENV !== "production") ||
+    process.env.NODE_ENV === "test"
+  ) {
+    return { ok: true, status: "captured" };
+  }
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+  const res = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: amountPaise, currency }),
+    }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data?.error?.description || res.statusText };
+  }
+  return { ok: true, status: data?.status || "captured" };
+}
+
+export async function createRazorpayRefund(params: {
+  paymentId: string;
+  amountPaise: number;
+  idempotencyKey: string;
+  reason?: string;
+  speed?: "normal" | "optimum";
+}): Promise<{
+  id: string;
+  payment_id: string;
+  amount: number;
+  status: string;
+  speed_processed?: string;
+}> {
+  const { paymentId, amountPaise, idempotencyKey, reason, speed = "normal" } = params;
+  if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
+    throw new Error("Refund amount in paise must be a positive integer.");
+  }
+  if (!/^[a-zA-Z0-9_-]{10,64}$/.test(idempotencyKey)) {
+    throw new Error("Invalid X-Refund-Idempotency key format (10-64 alphanumeric/hyphen/underscore chars).");
+  }
+
+  if (
+    (process.env.ALLOW_MOCK_CHECKOUT === "true" && process.env.NODE_ENV !== "production") ||
+    process.env.NODE_ENV === "test"
+  ) {
+    return {
+      id: `rfnd_mock_${idempotencyKey.slice(0, 12)}`,
+      payment_id: paymentId,
+      amount: amountPaise,
+      status: "processed",
+      speed_processed: speed,
+    };
+  }
+
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+  const res = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+        "X-Refund-Idempotency": idempotencyKey,
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        speed,
+        notes: reason ? { reason: reason.slice(0, 200) } : undefined,
+      }),
+    }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.description || `Razorpay refund failed (${res.status})`);
+  }
+  return data;
 }
 
 /**

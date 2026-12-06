@@ -1,6 +1,7 @@
 import { apiErrorResponse } from "@/lib/api-error";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
+import { rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateOrderTrackingToken } from "@/lib/order-token";
 import { createClient } from "@/lib/supabase/server";
@@ -68,6 +69,18 @@ export async function POST(req: NextRequest) {
           requiresAuth: true,
         },
         { status: 401 }
+      );
+    }
+
+    const clientIp =
+      req.headers.get("cf-connecting-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+    const rl = rateLimit(`orders_create:${userId}:${clientIp}`, 10, 5 * 60_000);
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: "Too many checkout attempts. Please wait a few minutes and try again." },
+        { status: 429 }
       );
     }
 

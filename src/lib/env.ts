@@ -13,6 +13,15 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  RAZORPAY_AUTO_CAPTURE: z.enum(["true", "false"]).default("true"),
+
+  SELLER_LEGAL_NAME: z.string().default("Methagu Kalanjiyam"),
+  SELLER_GSTIN: z.string().optional(),
+  SELLER_PAN: z.string().optional(),
+  SELLER_STATE: z.string().default("Tamil Nadu"),
+  SELLER_ADDRESS: z.string().default("Chennai, Tamil Nadu, India"),
+  INVOICE_PREFIX: z.string().default("MK"),
+  INVOICE_TAX_MODE: z.enum(["bill_of_supply", "tax_invoice"]).default("bill_of_supply"),
 
   ERP_URL: z.string().url("Invalid ERP URL").optional(),
   ERP_API_KEY: z.string().optional(),
@@ -54,6 +63,15 @@ export function getValidatedEnv(): Env {
     } else {
       console.warn(
         `⚠️ [Config Warning] Environment variables configuration issues:\n${errorMessages}`
+      );
+    }
+  }
+
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_MOCK_CHECKOUT !== "true") {
+    const keyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    if (!keyId || !process.env.RAZORPAY_KEY_SECRET || !process.env.RAZORPAY_WEBHOOK_SECRET) {
+      throw new Error(
+        "[FATAL] Production Razorpay keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET) must be configured."
       );
     }
   }

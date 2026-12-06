@@ -1,23 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyPaymentSignature } from "@/lib/razorpay";
+import { createClient } from "@/lib/supabase/server";
+import { fetchRazorpayPayment, verifyPaymentSignature } from "@/lib/razorpay";
 import { verifyPaymentSchema } from "@/lib/validators/order";
+import { rateLimit } from "@/lib/rate-limit";
 import type { VerifyPaymentApiResponse } from "@/types/razorpay";
-import { FEATURE_FLAGS } from "@/lib/features";
-import { sendOrderConfirmationEmail } from "@/lib/email";
+import {
+  fulfillConfirmedOrderSideEffects,
+  type ConfirmableOrderRow,
+} from "@/lib/order-fulfillment";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp =
+      req.headers.get("cf-connecting-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+    const rl = rateLimit(`orders_verify:${clientIp}`, 15, 5 * 60_000);
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: "Too many verification attempts. Please wait a few minutes and try again." },
+        { status: 429 }
+      );
+    }
+
     let body: unknown;
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json(
-        { error: "Invalid JSON request body" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
     }
 
     // 1. Validate payload with strict Zod schema
@@ -32,8 +45,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } =
-      parseResult.data;
+    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = parseResult.data;
 
     // 2. Cryptographic signature check (timing-safe HMAC SHA-256)
     const isValid = verifyPaymentSignature({
@@ -60,11 +72,11 @@ export async function POST(req: NextRequest) {
         `Signature verification failed for order ${razorpay_order_id} and payment ${razorpay_payment_id}`
       );
 
-      // Record failed payment attempt in database
       if (!isPlaceholderDb) {
         try {
           const adminSupabase = createAdminClient();
-          await adminSupabase.from("orders")
+          await adminSupabase
+            .from("orders")
             .update({
               payment_status: "failed",
               updated_at: new Date().toISOString(),
@@ -91,109 +103,173 @@ export async function POST(req: NextRequest) {
       }
 
       return NextResponse.json(
-        {
-          error: "Invalid payment signature. Transaction could not be verified.",
-        },
+        { error: "Invalid payment signature. Transaction could not be verified." },
         { status: 400 }
       );
     }
 
-    // 3. Update order in Supabase with atomic idempotency
+    // 3. Authenticate user & enforce ownership (IDOR defense)
+    let authUserId: string | null = null;
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      authUserId = user?.id || null;
+    } catch {
+      authUserId = null;
+    }
+
     let orderId = `order-${Date.now()}`;
     let orderNumber = `MK-TEST-${Date.now().toString().slice(-4)}`;
 
     if (!isPlaceholderDb) {
       const adminSupabase = createAdminClient();
 
-      // Atomic update: only update if order is not already paid, cancelled, or refunded
-      const { data: updatedOrders, error: updateError } = await adminSupabase
+      // Lookup order first to enforce ownership + amount validation before mutating
+      const { data: existingOrder, error: fetchErr } = await adminSupabase
         .from("orders")
-        .update({
-          payment_status: "paid",
-          status: "confirmed",
-          razorpay_payment_id: razorpay_payment_id,
-          razorpay_signature: razorpay_signature,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("razorpay_order_id", razorpay_order_id)
-        .neq("payment_status", "paid")
-        .neq("status", "cancelled")
-        .neq("status", "refunded")
         .select(
-          "id, order_number, status, payment_status, razorpay_payment_id, total_amount, shipping_address, guest_phone, guest_email, order_items (*)"
-        );
+          "id, order_number, user_id, status, payment_status, razorpay_payment_id, subtotal, shipping_fee, discount, total_amount, created_at, shipping_address, guest_phone, guest_email, order_items (*)"
+        )
+        .eq("razorpay_order_id", razorpay_order_id)
+        .maybeSingle();
 
-      if (updateError) {
-        console.error("Order update error on payment success:", updateError);
+      if (fetchErr || !existingOrder) {
         return NextResponse.json(
-          { error: "Failed to update order status" },
-          { status: 500 }
-        );
-      }
-
-      // If atomic update matched 0 rows, evaluate why (replay, conflict, or terminal state)
-      if (!updatedOrders || updatedOrders.length === 0) {
-        const { data: existingOrder, error: orderFetchError } = await adminSupabase
-          .from("orders")
-          .select(
-            "id, order_number, status, payment_status, razorpay_payment_id, total_amount, shipping_address, guest_phone, guest_email, order_items (*)"
-          )
-          .eq("razorpay_order_id", razorpay_order_id)
-          .maybeSingle();
-
-        if (orderFetchError || !existingOrder) {
-          console.error("Order fetch error during verify:", orderFetchError);
-          return NextResponse.json(
-            { error: "Matching order record not found in database" },
-            { status: 400 }
-          );
-        }
-
-        // Terminal status check
-        if (existingOrder.status === "cancelled" || existingOrder.status === "refunded") {
-          return NextResponse.json(
-            { error: `Cannot verify payment for order with status: ${existingOrder.status}` },
-            { status: 400 }
-          );
-        }
-
-        // Idempotency & Replay Handling
-        if (existingOrder.payment_status === "paid") {
-          if (existingOrder.razorpay_payment_id === razorpay_payment_id) {
-            // Idempotent duplicate verification: already verified with same payment ID
-            return NextResponse.json(
-              {
-                success: true,
-                message: "Payment already verified and order confirmed.",
-                order_id: existingOrder.id,
-                order_number: existingOrder.order_number,
-              },
-              { status: 200 }
-            );
-          } else {
-            // Replay conflict: Order already paid with a DIFFERENT payment ID
-            console.warn(
-              `Anomaly / Replay Conflict: Order ${existingOrder.id} is already paid with ${existingOrder.razorpay_payment_id}, rejected new payment ${razorpay_payment_id}`
-            );
-            return NextResponse.json(
-              { error: "Order is already paid with a different payment reference" },
-              { status: 409 }
-            );
-          }
-        }
-
-        return NextResponse.json(
-          { error: "Order could not be transitioned to paid status" },
+          { error: "Matching order record not found in database" },
           { status: 400 }
         );
       }
 
-      // First-time successful verification
-      const order = updatedOrders[0]!;
+      if (existingOrder.user_id) {
+        if (!authUserId) {
+          return NextResponse.json(
+            { error: "Authentication required to verify this payment." },
+            { status: 401 }
+          );
+        }
+        if (existingOrder.user_id !== authUserId) {
+          return NextResponse.json(
+            { error: "Forbidden: You do not own this order." },
+            { status: 403 }
+          );
+        }
+      }
+
+      // Cross-check payment entity amount & currency via Razorpay API when non-mock keys are active
+      let paymentMethod: string | null = null;
+      const gatewayPayment = await fetchRazorpayPayment(razorpay_payment_id);
+      if (gatewayPayment) {
+        const expectedPaise = Math.round(Number(existingOrder.total_amount || 0) * 100);
+        if (
+          gatewayPayment.currency !== "INR" ||
+          !Number.isFinite(gatewayPayment.amount) ||
+          gatewayPayment.amount < expectedPaise
+        ) {
+          await adminSupabase.from("audit_logs").insert({
+            action: "verify_payment_amount_mismatch",
+            resource_type: "orders",
+            resource_id: existingOrder.id,
+            metadata: {
+              razorpay_payment_id,
+              gateway_amount: gatewayPayment.amount,
+              expected_paise: expectedPaise,
+              currency: gatewayPayment.currency,
+            },
+          });
+          return NextResponse.json(
+            { error: "Paid amount does not match order total." },
+            { status: 400 }
+          );
+        }
+        paymentMethod = gatewayPayment.method || null;
+      }
+
+      // Terminal / already paid checks
+      if (existingOrder.status === "cancelled" || existingOrder.status === "refunded") {
+        return NextResponse.json(
+          { error: `Cannot verify payment for order with status: ${existingOrder.status}` },
+          { status: 400 }
+        );
+      }
+
+      if (existingOrder.payment_status === "paid") {
+        if (existingOrder.razorpay_payment_id === razorpay_payment_id) {
+          return NextResponse.json(
+            {
+              success: true,
+              message: "Payment already verified and order confirmed.",
+              order_id: existingOrder.id,
+              order_number: existingOrder.order_number,
+            },
+            { status: 200 }
+          );
+        }
+        return NextResponse.json(
+          { error: "Order is already paid with a different payment reference" },
+          { status: 409 }
+        );
+      }
+
+      // Atomic conditional update: only first caller confirms the order
+      const updatePayload: Record<string, unknown> = {
+        payment_status: "paid",
+        status: existingOrder.status === "pending" ? "confirmed" : existingOrder.status,
+        razorpay_payment_id,
+        razorpay_signature,
+        updated_at: new Date().toISOString(),
+      };
+      if (paymentMethod) updatePayload.payment_method = paymentMethod;
+
+      let { data: updatedOrders, error: updateError } = await adminSupabase
+        .from("orders")
+        .update(updatePayload)
+        .eq("id", existingOrder.id)
+        .neq("payment_status", "paid")
+        .neq("status", "cancelled")
+        .neq("status", "refunded")
+        .select(
+          "id, order_number, user_id, status, payment_status, razorpay_payment_id, subtotal, shipping_fee, discount, total_amount, created_at, shipping_address, guest_phone, guest_email, order_items (*)"
+        );
+
+      // Graceful retry without optional payment_method column if migration 037 isn't applied yet
+      if (updateError && (updateError.code === "PGRST204" || updateError.code === "42703")) {
+        delete updatePayload.payment_method;
+        ({ data: updatedOrders, error: updateError } = await adminSupabase
+          .from("orders")
+          .update(updatePayload)
+          .eq("id", existingOrder.id)
+          .neq("payment_status", "paid")
+          .neq("status", "cancelled")
+          .neq("status", "refunded")
+          .select(
+            "id, order_number, user_id, status, payment_status, razorpay_payment_id, subtotal, shipping_fee, discount, total_amount, created_at, shipping_address, guest_phone, guest_email, order_items (*)"
+          ));
+      }
+
+      if (updateError) {
+        console.error("Order update error on payment success:", updateError);
+        return NextResponse.json({ error: "Failed to update order status" }, { status: 500 });
+      }
+
+      if (!updatedOrders || updatedOrders.length === 0) {
+        // Concurrent webhook won the race — confirm idempotently
+        return NextResponse.json(
+          {
+            success: true,
+            message: "Payment already verified and order confirmed.",
+            order_id: existingOrder.id,
+            order_number: existingOrder.order_number,
+          },
+          { status: 200 }
+        );
+      }
+
+      const order = updatedOrders[0] as unknown as ConfirmableOrderRow;
       orderId = order.id;
       orderNumber = order.order_number;
 
-      // Record audit log for successful payment confirmation
       await adminSupabase.from("audit_logs").insert({
         action: "order_payment_verified",
         resource_type: "orders",
@@ -205,78 +281,14 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Enqueue for ERPNext synchronization (non-blocking)
-      try {
-        const { enqueueOrderSync } = await import("@/lib/erp/sync-queue");
-        await enqueueOrderSync({
-          orderId: order.id,
-          orderNumber: order.order_number,
-          customerName: order.shipping_address?.full_name || "Customer",
-          customerPhone: order.shipping_address?.phone || order.guest_phone,
-          customerEmail: order.guest_email,
-          shippingAddress: order.shipping_address,
-          totalAmount: order.total_amount || 0,
-          items: (order.order_items || []).map((it: { item_code?: string; book_id?: string; title: string; price: number; quantity: number }) => ({
-            book_id: it.book_id,
-            title: it.title,
-            price: it.price,
-            quantity: it.quantity,
-          })),
-        });
-      } catch (erpQueueErr) {
-        console.warn("ERP auto-sync enqueue notice:", erpQueueErr);
-      }
-
-      // Dispatch bilingual confirmation email (non-blocking)
-      if (FEATURE_FLAGS.orderConfirmationEmail) {
-        try {
-          let recipientEmail: string | null = order.guest_email || null;
-          let trackingToken: string | null = null;
-
-          const { data: metaRow, error: metaErr } = await adminSupabase.from("orders")
-            .select("user_id, tracking_token")
-            .eq("id", order.id)
-            .maybeSingle();
-
-          let resolvedUserId: string | null = null;
-          if (!metaErr && metaRow) {
-            trackingToken = metaRow.tracking_token || null;
-            resolvedUserId = metaRow.user_id || null;
-          } else {
-            const { data: uidRow } = await adminSupabase.from("orders")
-              .select("user_id")
-              .eq("id", order.id)
-              .maybeSingle();
-            resolvedUserId = uidRow?.user_id || null;
-          }
-
-          if (!recipientEmail && resolvedUserId) {
-            const { data: authUserData } = await adminSupabase.auth.admin.getUserById(
-              resolvedUserId
-            );
-            recipientEmail = authUserData?.user?.email || null;
-          }
-
-          if (recipientEmail) {
-            const siteBase = (
-              process.env.NEXT_PUBLIC_SITE_URL || "https://methagukalanjiyam.in"
-            ).replace(/\/$/, "");
-            const trackingUrl = `${siteBase}/orders/${encodeURIComponent(order.order_number)}${
-              trackingToken ? `?token=${encodeURIComponent(trackingToken)}` : ""
-            }`;
-            await sendOrderConfirmationEmail({
-              to: recipientEmail,
-              customerName: order.shipping_address?.full_name || null,
-              orderNumber: order.order_number,
-              totalAmount: Number(order.total_amount || 0),
-              items: Array.isArray(order.order_items) ? order.order_items : [],
-              trackingUrl,
-            });
-          }
-        } catch (emailErr) {
-          console.warn("Order confirmation email dispatch notice:", emailErr);
-        }
-      }
+      await fulfillConfirmedOrderSideEffects({
+        adminSupabase,
+        order,
+        actorType: "customer",
+        actorId: authUserId,
+        paymentId: razorpay_payment_id,
+        paymentMethod,
+      });
     }
 
     const responsePayload: VerifyPaymentApiResponse = {
@@ -289,9 +301,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(responsePayload, { status: 200 });
   } catch (error: unknown) {
     console.error("API /api/orders/verify exception:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
