@@ -48,8 +48,9 @@ export async function POST(req: NextRequest) {
       guest_email,
     } = parseResult.data;
 
-    // 2. Authenticate user FIRST before any DB cleanup or catalog calculations
+    // 2. Authenticate user & enforce verified email SERVER-SIDE (D4) before checkout
     let userId: string | null = null;
+    let isVerifiedUser = false;
     try {
       const supabase = await createClient();
       const {
@@ -57,6 +58,9 @@ export async function POST(req: NextRequest) {
       } = await supabase.auth.getUser();
       if (user) {
         userId = user.id;
+        isVerifiedUser =
+          Boolean(user.email_confirmed_at) &&
+          user.user_metadata?.email_verified !== false;
       }
     } catch {
       // Supabase client error
@@ -69,6 +73,16 @@ export async function POST(req: NextRequest) {
           requiresAuth: true,
         },
         { status: 401 }
+      );
+    }
+
+    if (!isVerifiedUser) {
+      return NextResponse.json(
+        {
+          error: "Email verification required before placing an order. Please verify your email address.",
+          code: "email_unverified",
+        },
+        { status: 403 }
       );
     }
 

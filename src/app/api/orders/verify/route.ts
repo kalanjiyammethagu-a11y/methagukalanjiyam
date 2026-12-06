@@ -108,14 +108,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Authenticate user & enforce ownership (IDOR defense)
+    // 3. Authenticate user, enforce verified email (D4) & ownership (IDOR defense)
     let authUserId: string | null = null;
+    let isVerifiedUser = false;
     try {
       const supabase = await createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
       authUserId = user?.id || null;
+      if (user) {
+        isVerifiedUser =
+          Boolean(user.email_confirmed_at) &&
+          user.user_metadata?.email_verified !== false;
+      }
     } catch {
       authUserId = null;
     }
@@ -152,6 +158,12 @@ export async function POST(req: NextRequest) {
         if (existingOrder.user_id !== authUserId) {
           return NextResponse.json(
             { error: "Forbidden: You do not own this order." },
+            { status: 403 }
+          );
+        }
+        if (!isVerifiedUser) {
+          return NextResponse.json(
+            { error: "Email verification required.", code: "email_unverified" },
             { status: 403 }
           );
         }
