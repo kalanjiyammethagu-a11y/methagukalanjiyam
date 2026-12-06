@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyWebhookSignature } from "@/lib/razorpay";
+import { captureRazorpayPayment, verifyWebhookSignature } from "@/lib/razorpay";
 import { RazorpayWebhookPayload } from "@/types/razorpay";
+import {
+  fulfillConfirmedOrderSideEffects,
+  recordOrderStatusHistory,
+  type ConfirmableOrderRow,
+} from "@/lib/order-fulfillment";
+import { computeIndianFinancialYear, getSellerInvoiceConfig } from "@/lib/invoicing";
+import { sendOrderLifecycleEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +27,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Read raw request body as string for cryptographic verification
+    // 2. Read RAW request body as string BEFORE parsing JSON
     const rawBody = await req.text();
 
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -46,17 +53,14 @@ export async function POST(req: NextRequest) {
     try {
       payload = JSON.parse(rawBody);
     } catch {
-      return NextResponse.json(
-        { error: "Malformed JSON payload" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Malformed JSON payload" }, { status: 400 });
     }
 
     // 4. Derive unique event ID for idempotency deduplication
     const eventId =
       req.headers.get("x-razorpay-event-id") ||
       (payload as unknown as { id?: string }).id ||
-      `${payload.event}_${payload.payload?.payment?.entity?.id || payload.payload?.order?.entity?.id || "evt"}_${payload.created_at}`;
+      `${payload.event}_${payload.payload?.payment?.entity?.id || payload.payload?.order?.entity?.id || payload.payload?.refund?.entity?.id || "evt"}_${payload.created_at}`;
 
     const isPlaceholderDb =
       !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -72,7 +76,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. Claim unique event row BEFORE mutating orders (atomic idempotency lock against concurrent retries)
+    // 5. Claim unique event row BEFORE mutating orders
     let eventClaimed = false;
     const { data: existingEvent, error: checkError } = await adminSupabase
       .from("razorpay_events")
@@ -99,14 +103,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { error: claimError } = await adminSupabase
-      .from("razorpay_events")
-      .insert({
-        event_id: eventId,
-        event_type: payload.event,
-        payload: payload as unknown as Record<string, unknown>,
-        processed_at: new Date().toISOString(),
-      });
+    const { error: claimError } = await adminSupabase.from("razorpay_events").insert({
+      event_id: eventId,
+      event_type: payload.event,
+      payload: payload as unknown as Record<string, unknown>,
+      processed_at: new Date().toISOString(),
+    });
 
     if (claimError) {
       if (claimError.code === "23505") {
@@ -130,123 +132,206 @@ export async function POST(req: NextRequest) {
     const releaseClaimForRetry = async () => {
       if (!eventClaimed) return;
       try {
-        await adminSupabase.from("razorpay_events")
-          .delete()
-          .eq("event_id", eventId);
+        await adminSupabase.from("razorpay_events").delete().eq("event_id", eventId);
       } catch {
         // Ignore release error
       }
     };
 
-    // 6. Handle event domain state transitions
     const { event, payload: data } = payload;
 
+    const confirmOrderViaWebhook = async (params: {
+      razorpayOrderId: string;
+      paymentId: string;
+      amountPaise: number;
+      paymentMethod?: string | null;
+      sourceEvent: "payment.captured" | "order.paid";
+    }): Promise<NextResponse | null> => {
+      const { data: order } = await adminSupabase
+        .from("orders")
+        .select(
+          "id, order_number, user_id, status, payment_status, subtotal, shipping_fee, discount, total_amount, created_at, shipping_address, guest_phone, guest_email, order_items (*)"
+        )
+        .eq("razorpay_order_id", params.razorpayOrderId)
+        .maybeSingle();
+
+      if (!order) {
+        await releaseClaimForRetry();
+        return NextResponse.json(
+          { error: "Order not found in database; awaiting retry" },
+          { status: 404 }
+        );
+      }
+
+      const expectedPaise = Math.round(Number(order.total_amount) * 100);
+      if (!Number.isFinite(params.amountPaise) || params.amountPaise < expectedPaise) {
+        await adminSupabase.from("audit_logs").insert({
+          action: "webhook_payment_amount_mismatch",
+          resource_type: "orders",
+          resource_id: order.id,
+          metadata: {
+            event_id: eventId,
+            payment_id: params.paymentId,
+            order_id: params.razorpayOrderId,
+            captured_paise: params.amountPaise,
+            expected_paise: expectedPaise,
+          },
+        });
+        return NextResponse.json(
+          { error: "Captured amount is less than order total" },
+          { status: 400 }
+        );
+      }
+
+      if (order.status === "cancelled" || order.status === "refunded") {
+        await adminSupabase.from("audit_logs").insert({
+          action: "webhook_paid_on_terminal_order",
+          resource_type: "orders",
+          resource_id: order.id,
+          metadata: {
+            event_id: eventId,
+            payment_id: params.paymentId,
+            order_id: params.razorpayOrderId,
+            order_status: order.status,
+            amount: params.amountPaise,
+          },
+        });
+        return null;
+      }
+
+      const updateFields: Record<string, unknown> = {
+        payment_status: "paid",
+        status: order.status === "pending" ? "confirmed" : order.status,
+        razorpay_payment_id: params.paymentId,
+        updated_at: new Date().toISOString(),
+      };
+      if (params.paymentMethod) {
+        updateFields.payment_method = params.paymentMethod;
+      }
+
+      let paidUpdated: Array<{ id: string }> | null = null;
+      let updateErr: { code?: string } | null = null;
+      ({ data: paidUpdated, error: updateErr } = await adminSupabase
+        .from("orders")
+        .update(updateFields)
+        .eq("id", order.id)
+        .neq("payment_status", "paid")
+        .neq("status", "cancelled")
+        .neq("status", "refunded")
+        .select("id"));
+
+      if (updateErr && (updateErr.code === "PGRST204" || updateErr.code === "42703")) {
+        delete updateFields.payment_method;
+        ({ data: paidUpdated } = await adminSupabase
+          .from("orders")
+          .update(updateFields)
+          .eq("id", order.id)
+          .neq("payment_status", "paid")
+          .neq("status", "cancelled")
+          .neq("status", "refunded")
+          .select("id"));
+      }
+
+      if (paidUpdated && paidUpdated.length > 0) {
+        await adminSupabase.from("audit_logs").insert({
+          action: params.sourceEvent === "order.paid" ? "webhook_order_paid" : "webhook_payment_captured",
+          resource_type: "orders",
+          resource_id: order.id,
+          metadata: {
+            event_id: eventId,
+            payment_id: params.paymentId,
+            order_id: params.razorpayOrderId,
+            amount: params.amountPaise,
+            method: params.paymentMethod,
+          },
+        });
+
+        await fulfillConfirmedOrderSideEffects({
+          adminSupabase,
+          order: order as unknown as ConfirmableOrderRow,
+          actorType: "webhook",
+          paymentId: params.paymentId,
+          paymentMethod: params.paymentMethod,
+        });
+      }
+      return null;
+    };
+
     switch (event) {
-      case "payment.captured": {
+      case "payment.authorized": {
         const payment = data.payment?.entity;
         if (payment && payment.order_id) {
           const { data: order } = await adminSupabase
             .from("orders")
-            .select("id, order_number, status, payment_status, total_amount, shipping_address, guest_phone, guest_email, order_items (*)")
+            .select("id, status, payment_status, total_amount")
             .eq("razorpay_order_id", payment.order_id)
             .maybeSingle();
 
-          if (!order) {
-            await releaseClaimForRetry();
-            console.warn(
-              `Webhook payment.captured received for unknown razorpay_order_id: ${payment.order_id}. Returning 404 for Razorpay retry.`
-            );
-            return NextResponse.json(
-              { error: "Order not found in database; awaiting retry" },
-              { status: 404 }
-            );
-          }
+          if (order && order.payment_status !== "paid" && order.status !== "cancelled" && order.status !== "refunded") {
+            const { error: authErr } = await adminSupabase
+              .from("orders")
+              .update({
+                payment_status: "authorized",
+                razorpay_payment_id: payment.id,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", order.id)
+              .in("payment_status", ["pending", "failed"]);
 
-          const expectedPaise = Math.round(Number(order.total_amount) * 100);
-          if (!Number.isFinite(payment.amount) || payment.amount < expectedPaise) {
-            await adminSupabase.from("audit_logs").insert({
-              action: "webhook_payment_amount_mismatch",
-              resource_type: "orders",
-              resource_id: order.id,
-              metadata: {
-                event_id: eventId,
-                payment_id: payment.id,
-                order_id: payment.order_id,
-                captured_paise: payment.amount,
-                expected_paise: expectedPaise,
-              },
-            });
-            return NextResponse.json(
-              { error: "Captured amount is less than order total" },
-              { status: 400 }
-            );
-          }
-
-          if (order.status === "cancelled" || order.status === "refunded") {
-            await adminSupabase.from("audit_logs").insert({
-              action: "webhook_paid_on_terminal_order",
-              resource_type: "orders",
-              resource_id: order.id,
-              metadata: {
-                event_id: eventId,
-                payment_id: payment.id,
-                order_id: payment.order_id,
-                order_status: order.status,
-                amount: payment.amount,
-              },
-            });
-            break;
-          }
-
-          const { data: paidUpdated } = await adminSupabase.from("orders")
-            .update({
-              payment_status: "paid",
-              status: order.status === "pending" ? "confirmed" : order.status,
-              razorpay_payment_id: payment.id,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", order.id)
-            .neq("payment_status", "paid")
-            .neq("status", "cancelled")
-            .neq("status", "refunded")
-            .select("id");
-
-          if (paidUpdated && paidUpdated.length > 0) {
-            await adminSupabase.from("audit_logs").insert({
-              action: "webhook_payment_captured",
-              resource_type: "orders",
-              resource_id: order.id,
-              metadata: {
-                event_id: eventId,
-                payment_id: payment.id,
-                order_id: payment.order_id,
-                amount: payment.amount,
-                method: payment.method,
-              },
-            });
-
-            // Enqueue for ERPNext synchronization (non-blocking)
-            try {
-              const { enqueueOrderSync } = await import("@/lib/erp/sync-queue");
-              await enqueueOrderSync({
+            if (!authErr) {
+              await recordOrderStatusHistory(adminSupabase, {
                 orderId: order.id,
-                orderNumber: order.order_number,
-                customerName: order.shipping_address?.full_name || "Customer",
-                customerPhone: order.shipping_address?.phone || order.guest_phone,
-                customerEmail: order.guest_email,
-                shippingAddress: order.shipping_address,
-                totalAmount: order.total_amount || (payment.amount ? payment.amount / 100 : 0),
-                items: (order.order_items || []).map((it: { item_code?: string; book_id?: string; title: string; price: number; quantity: number }) => ({
-                  book_id: it.book_id,
-                  title: it.title,
-                  price: it.price,
-                  quantity: it.quantity,
-                })),
+                fromStatus: order.status,
+                toStatus: order.status,
+                fromPaymentStatus: order.payment_status,
+                toPaymentStatus: "authorized",
+                actorType: "webhook",
+                note: `Payment ${payment.id} authorized`,
               });
-            } catch (erpQueueErr) {
-              console.warn("ERP auto-sync webhook enqueue notice:", erpQueueErr);
+            }
+
+            // If server expects auto-capture, capture authorized payment cleanly
+            if (process.env.RAZORPAY_AUTO_CAPTURE !== "false") {
+              const expectedPaise = Math.round(Number(order.total_amount || 0) * 100);
+              if (payment.amount >= expectedPaise) {
+                await captureRazorpayPayment(payment.id, payment.amount, "INR");
+              }
             }
           }
+        }
+        break;
+      }
+
+      case "payment.captured": {
+        const payment = data.payment?.entity;
+        if (payment && payment.order_id) {
+          const earlyRes = await confirmOrderViaWebhook({
+            razorpayOrderId: payment.order_id,
+            paymentId: payment.id,
+            amountPaise: payment.amount,
+            paymentMethod: payment.method,
+            sourceEvent: "payment.captured",
+          });
+          if (earlyRes) return earlyRes;
+        }
+        break;
+      }
+
+      case "order.paid": {
+        const orderEntity = data.order?.entity;
+        const paymentEntity = data.payment?.entity;
+        if (orderEntity && orderEntity.id) {
+          const oe = (orderEntity ?? {}) as { amount_paid?: number; amount?: number };
+          const paidPaise = Number(oe.amount_paid ?? oe.amount ?? paymentEntity?.amount ?? 0);
+          const paymentId = paymentEntity?.id || `order_paid_${orderEntity.id}`;
+          const earlyRes = await confirmOrderViaWebhook({
+            razorpayOrderId: orderEntity.id,
+            paymentId,
+            amountPaise: paidPaise,
+            paymentMethod: paymentEntity?.method || null,
+            sourceEvent: "order.paid",
+          });
+          if (earlyRes) return earlyRes;
         }
         break;
       }
@@ -254,17 +339,28 @@ export async function POST(req: NextRequest) {
       case "payment.failed": {
         const payment = data.payment?.entity;
         if (payment && payment.order_id) {
-          // Guard: Never downgrade an already paid/confirmed order on late/out-of-order failure webhook
-          const { data: updatedOrders } = await adminSupabase.from("orders")
+          // Guard: Never downgrade paid/authorized/refunded orders on out-of-order failure webhook
+          const { data: updatedOrders } = await adminSupabase
+            .from("orders")
             .update({
               payment_status: "failed",
               updated_at: new Date().toISOString(),
             })
             .eq("razorpay_order_id", payment.order_id)
-            .neq("payment_status", "paid")
-            .select("id");
+            .in("payment_status", ["pending"])
+            .select("id, status, payment_status");
 
-          if (updatedOrders && updatedOrders.length > 0) {
+          const firstFailed = updatedOrders?.[0];
+          if (firstFailed) {
+            await recordOrderStatusHistory(adminSupabase, {
+              orderId: firstFailed.id,
+              fromStatus: firstFailed.status,
+              toStatus: firstFailed.status,
+              fromPaymentStatus: "pending",
+              toPaymentStatus: "failed",
+              actorType: "webhook",
+              note: payment.error_description || "Payment attempt failed",
+            });
             await adminSupabase.from("audit_logs").insert({
               action: "webhook_payment_failed",
               resource_type: "orders",
@@ -276,10 +372,6 @@ export async function POST(req: NextRequest) {
                 error_description: payment.error_description,
               },
             });
-          } else {
-            console.info(
-              `Ignored payment.failed webhook for ${payment.order_id} because order is already paid or not found.`
-            );
           }
         }
         break;
@@ -294,7 +386,7 @@ export async function POST(req: NextRequest) {
         if (paymentId) {
           const { data: order } = await adminSupabase
             .from("orders")
-            .select("id, total_amount, payment_status")
+            .select("id, order_number, user_id, guest_email, created_at, total_amount, payment_status, status, invoice_number, credit_note_number")
             .eq("razorpay_payment_id", paymentId)
             .maybeSingle();
 
@@ -302,17 +394,79 @@ export async function POST(req: NextRequest) {
             const refundAmountPaise = refund?.amount || 0;
             const orderTotalPaise = Math.round(Number(order.total_amount) * 100);
             const isFullRefund = refundAmountPaise >= orderTotalPaise;
-            const newStatus = isFullRefund ? "refunded" : "partially_refunded";
+            const newPayStatus = isFullRefund ? "refunded" : "partially_refunded";
+            const newRefundStatus = event === "refund.processed" ? "processed" : "initiated";
 
-            await adminSupabase.from("orders")
-              .update({
-                payment_status: newStatus,
-                updated_at: new Date().toISOString(),
-              })
+            let creditNoteNumber = order.credit_note_number || null;
+            if (!creditNoteNumber && event === "refund.processed") {
+              try {
+                const cfg = getSellerInvoiceConfig();
+                const fy = computeIndianFinancialYear(new Date());
+                const { data: cn } = await adminSupabase.rpc("next_invoice_number", {
+                  p_prefix: cfg.creditNotePrefix,
+                  p_fy: fy,
+                });
+                if (typeof cn === "string" && cn) creditNoteNumber = cn;
+              } catch {
+                // Non-blocking
+              }
+            }
+
+            const refundUpdate: Record<string, unknown> = {
+              payment_status: newPayStatus,
+              refund_status: newRefundStatus,
+              refunded_amount_paise: refundAmountPaise,
+              razorpay_refund_id: refund?.id || null,
+              updated_at: new Date().toISOString(),
+            };
+            if (isFullRefund && order.status !== "cancelled") {
+              refundUpdate.status = "refunded";
+            }
+            if (event === "refund.processed") {
+              refundUpdate.refunded_at = new Date().toISOString();
+              if (creditNoteNumber) refundUpdate.credit_note_number = creditNoteNumber;
+            }
+
+            const { error: refUpdErr } = await adminSupabase
+              .from("orders")
+              .update(refundUpdate)
               .eq("id", order.id);
 
+            if (refUpdErr && (refUpdErr.code === "PGRST204" || refUpdErr.code === "42703")) {
+              await adminSupabase
+                .from("orders")
+                .update({
+                  payment_status: newPayStatus,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", order.id);
+            }
+
+            if (refund?.id) {
+              try {
+                await adminSupabase
+                  .from("order_refunds")
+                  .update({
+                    status: newRefundStatus,
+                    credit_note_number: creditNoteNumber,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq("razorpay_refund_id", refund.id);
+              } catch { }
+            }
+
+            await recordOrderStatusHistory(adminSupabase, {
+              orderId: order.id,
+              fromStatus: order.status,
+              toStatus: isFullRefund ? "refunded" : order.status,
+              fromPaymentStatus: order.payment_status,
+              toPaymentStatus: newPayStatus,
+              actorType: "webhook",
+              note: `Refund ${refund?.id || ""} ${newRefundStatus}`,
+            });
+
             await adminSupabase.from("audit_logs").insert({
-              action: "webhook_refund_processed",
+              action: `webhook_${event.replace(".", "_")}`,
               resource_type: "orders",
               resource_id: order.id,
               metadata: {
@@ -321,79 +475,70 @@ export async function POST(req: NextRequest) {
                 refund_amount_paise: refundAmountPaise,
                 order_total_paise: orderTotalPaise,
                 is_full_refund: isFullRefund,
+                credit_note_number: creditNoteNumber,
               },
             });
+
+            if (event === "refund.processed") {
+              try {
+                let toEmail = order.guest_email || null;
+                if (!toEmail && order.user_id) {
+                  const { data: u } = await adminSupabase.auth.admin.getUserById(order.user_id);
+                  toEmail = u?.user?.email || null;
+                }
+                if (toEmail) {
+                  await sendOrderLifecycleEmail({
+                    to: toEmail,
+                    orderNumber: order.order_number,
+                    event: "refund_processed",
+                    refundAmount: refundAmountPaise / 100,
+                  });
+                }
+              } catch { }
+            }
           }
         }
         break;
       }
 
-      case "order.paid": {
-        const orderEntity = data.order?.entity;
-        if (orderEntity && orderEntity.id) {
+      case "refund.failed": {
+        const refund = data.refund?.entity;
+        const paymentId = refund?.payment_id || data.payment?.entity?.id;
+        if (paymentId) {
           const { data: order } = await adminSupabase
             .from("orders")
-            .select("id, status, payment_status, total_amount")
-            .eq("razorpay_order_id", orderEntity.id)
+            .select("id, status, payment_status")
+            .eq("razorpay_payment_id", paymentId)
             .maybeSingle();
 
-          if (!order) {
-            await releaseClaimForRetry();
-            console.warn(
-              `Webhook order.paid received for unknown razorpay_order_id: ${orderEntity.id}. Returning 404 for Razorpay retry.`
-            );
-            return NextResponse.json(
-              { error: "Order not found in database; awaiting retry" },
-              { status: 404 }
-            );
-          }
+          if (order) {
+            try {
+              await adminSupabase
+                .from("orders")
+                .update({
+                  refund_status: "failed",
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", order.id);
+              if (refund?.id) {
+                await adminSupabase
+                  .from("order_refunds")
+                  .update({ status: "failed", updated_at: new Date().toISOString() })
+                  .eq("razorpay_refund_id", refund.id);
+              }
+            } catch { }
 
-          const expectedPaise = Math.round(Number(order.total_amount) * 100);
-          const oe = (orderEntity ?? {}) as { amount_paid?: number; amount?: number };
-          const paidPaise = Number(oe.amount_paid ?? oe.amount ?? 0);
-          if (!Number.isFinite(paidPaise) || paidPaise < expectedPaise) {
             await adminSupabase.from("audit_logs").insert({
-              action: "webhook_order_paid_amount_mismatch",
+              action: "webhook_refund_failed",
               resource_type: "orders",
               resource_id: order.id,
               metadata: {
                 event_id: eventId,
-                order_id: orderEntity.id,
-                paid_paise: paidPaise,
-                expected_paise: expectedPaise,
+                refund_id: refund?.id,
+                payment_id: paymentId,
               },
             });
-            return NextResponse.json(
-              { error: "Order paid amount is less than expected total" },
-              { status: 400 }
-            );
           }
-
-          if (order.status === "cancelled" || order.status === "refunded") {
-            await adminSupabase.from("audit_logs").insert({
-              action: "webhook_order_paid_on_terminal_order",
-              resource_type: "orders",
-              resource_id: order.id,
-              metadata: {
-                event_id: eventId,
-                order_id: orderEntity.id,
-                order_status: order.status,
-                paid_paise: paidPaise,
-              },
-            });
-            break;
-          }
-
-          await adminSupabase.from("orders")
-            .update({
-              payment_status: "paid",
-              status: order.status === "pending" ? "confirmed" : order.status,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", order.id)
-            .neq("payment_status", "paid")
-            .neq("status", "cancelled")
-            .neq("status", "refunded");
         }
         break;
       }
@@ -402,19 +547,9 @@ export async function POST(req: NextRequest) {
         break;
     }
 
-    return NextResponse.json(
-      {
-        received: true,
-        event,
-        eventId,
-      },
-      { status: 200 }
-    );
+    return NextResponse.json({ received: true, event, eventId }, { status: 200 });
   } catch (error: unknown) {
     console.error("API /api/webhooks/razorpay exception:", error);
-    return NextResponse.json(
-      { error: "Webhook processing error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Webhook processing error" }, { status: 500 });
   }
 }

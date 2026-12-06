@@ -330,8 +330,9 @@ export async function sendOrderConfirmationEmail(params: {
   totalAmount: number;
   items: readonly OrderConfirmationEmailItem[];
   trackingUrl: string;
+  invoiceUrl?: string | null;
 }): Promise<EmailResult> {
-  const { to, customerName, orderNumber, totalAmount, items, trackingUrl } = params;
+  const { to, customerName, orderNumber, totalAmount, items, trackingUrl, invoiceUrl } = params;
   const transport = getResendTransport();
   const safeName = escapeHtml((customerName || "வாசகர் / Reader").trim());
   const safeOrderNumber = escapeHtml(orderNumber);
@@ -379,6 +380,13 @@ export async function sendOrderConfirmationEmail(params: {
           <a href="${safeTrackingUrl}" style="background-color: #0A6847; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 700; display: inline-block;">
             ஆர்டர் ரசீது & அஞ்சல் கண்காணிப்பு / Track Order
           </a>
+          ${
+            invoiceUrl
+              ? `<a href="${escapeHtml(invoiceUrl)}" style="background-color: #1c1917; color: #ffffff; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-size: 13px; font-weight: 700; display: inline-block; margin-left: 8px;">
+                  ரசீது PDF / Download Invoice
+                </a>`
+              : ""
+          }
         </div>
 
         <p style="font-size: 12px; color: #78716c; line-height: 1.5; margin-bottom: 0;">
@@ -425,5 +433,76 @@ ${trackingUrl}
     const err = (_errRaw ?? {}) as { message?: string; code?: string; status?: number; stack?: string; name?: string; details?: unknown };
     console.error("Resend exception in sendOrderConfirmationEmail:", err?.message || "unknown error");
     return { success: false, error: err?.message || "Failed to dispatch email" };
+  }
+}
+
+export async function sendOrderLifecycleEmail(params: {
+  to: string;
+  orderNumber: string;
+  event: "shipped" | "delivered" | "refund_processed";
+  trackingNumber?: string | null;
+  courierName?: string | null;
+  refundAmount?: number | null;
+  trackingUrl?: string | null;
+}): Promise<EmailResult> {
+  const { to, orderNumber, event, trackingNumber, courierName, refundAmount, trackingUrl } = params;
+  const transport = getResendTransport();
+  const safeOrderNumber = escapeHtml(orderNumber);
+
+  const labels = {
+    shipped: {
+      subject: `மேதகு களஞ்சியம் — ஆர்டர் அனுப்பப்பட்டது (${orderNumber}) | Order Shipped`,
+      titleTa: "உங்கள் நூல் அஞ்சலில் அனுப்பப்பட்டது!",
+      titleEn: `Order ${safeOrderNumber} has been shipped`,
+      detail: trackingNumber
+        ? `Courier: ${escapeHtml(courierName || "ST Courier")} | Tracking ID: <strong>${escapeHtml(trackingNumber)}</strong>`
+        : "Your parcel has been handed over to our courier partner.",
+    },
+    delivered: {
+      subject: `மேதகு களஞ்சியம் — ஆர்டர் வழங்கப்பட்டது (${orderNumber}) | Order Delivered`,
+      titleTa: "உங்கள் ஆர்டர் வெற்றிகரமாக வழங்கப்பட்டது!",
+      titleEn: `Order ${safeOrderNumber} has been delivered`,
+      detail: "Thank you for preserving Tamil heritage literature with Methagu Kalanjiyam.",
+    },
+    refund_processed: {
+      subject: `மேதகு களஞ்சியம் — பணம் திரும்பப் பெறப்பட்டது (${orderNumber}) | Refund Processed`,
+      titleTa: "உங்கள் பணம் திரும்பச் செலுத்தப்பட்டது",
+      titleEn: `Refund initiated/processed for ${safeOrderNumber}`,
+      detail: refundAmount
+        ? `Amount: <strong>${escapeHtml(formatINR(refundAmount))}</strong>. Typically reflects in your bank/UPI account within 5–7 working days.`
+        : "Your refund is processed and typically reflects in 5–7 working days.",
+    },
+  }[event];
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px 20px; background: #faf9f6; color: #1c1917; border-radius: 12px; border: 1px solid #e7e5e4;">
+      <h2 style="color: #0A6847; margin: 0 0 8px 0;">${labels.titleTa}</h2>
+      <p style="font-size: 14px; font-weight: 700; margin: 0 0 12px 0;">${labels.titleEn}</p>
+      <p style="font-size: 13px; color: #44403c; line-height: 1.6;">${labels.detail}</p>
+      ${
+        trackingUrl
+          ? `<p style="margin-top: 18px;"><a href="${escapeHtml(trackingUrl)}" style="background:#0A6847;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:700;">View Order & Tracking</a></p>`
+          : ""
+      }
+    </div>
+  `;
+  const text = `${labels.titleTa} / ${labels.titleEn} — Order: ${orderNumber}${trackingUrl ? `\n${trackingUrl}` : ""}`;
+
+  if (!transport) {
+    return { success: true, simulated: true, id: `mock-${event}-${Date.now()}` };
+  }
+
+  try {
+    const { data, error } = await transport.send({
+      from: DEFAULT_FROM,
+      to,
+      subject: labels.subject,
+      html,
+      text,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, id: data?.id };
+  } catch (err: unknown) {
+    return { success: false, error: (err as { message?: string })?.message || "Email send error" };
   }
 }
