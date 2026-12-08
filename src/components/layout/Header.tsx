@@ -120,9 +120,9 @@ export function Header({ onOpenSearch }: HeaderProps) {
                   priority
                 />
               </div>
-              <div className="flex flex-col text-left min-w-0">
+              <div className="flex flex-col text-left min-w-0 overflow-hidden">
                 <span
-                  className={`font-bold text-[11px] sm:text-base xl:text-[15px] 2xl:text-[17px] tracking-tight text-[var(--color-ink-primary)] leading-tight transition-colors group-hover:text-[var(--color-accent)] whitespace-nowrap ${isTa ? "font-tamil font-bold" : "font-sans font-extrabold"
+                  className={`truncate block font-bold text-[11px] sm:text-base xl:text-[15px] 2xl:text-[17px] tracking-tight text-[var(--color-ink-primary)] leading-tight transition-colors group-hover:text-[var(--color-accent)] ${isTa ? "font-tamil font-bold" : "font-sans font-extrabold"
                     }`}
                 >
                   {isTa ? "மேதகு களஞ்சியம்" : "Methagu Kalanjiyam"}
