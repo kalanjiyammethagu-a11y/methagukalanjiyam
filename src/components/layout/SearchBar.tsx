@@ -242,9 +242,9 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                     key={b.id}
                     href={`/books/${b.slug}`}
                     onClick={onClose}
-                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#0A6847]/5 dark:hover:bg-emerald-500/10 border border-transparent hover:border-[#0A6847]/20 dark:hover:border-emerald-500/30 transition-all group min-h-[48px]"
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[#0A6847]/5 dark:hover:bg-emerald-500/10 border border-transparent hover:border-[#0A6847]/20 dark:hover:border-emerald-500/30 transition-all group min-h-[48px]"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="relative w-10 aspect-[3/4] rounded-md overflow-hidden bg-black/5 dark:bg-white/10 shrink-0 border border-black/10 dark:border-white/15">
                         <Image
                           src={b.image}
@@ -254,11 +254,11 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                           className="object-cover"
                         />
                       </div>
-                      <div className="space-y-0.5">
-                        <h4 className={`text-xs sm:text-sm font-bold text-[#111111] dark:text-zinc-100 group-hover:text-[#0A6847] dark:group-hover:text-emerald-400 transition-colors line-clamp-1 ${isTa ? "font-tamil" : "font-sans"}`}>
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <h4 className={`text-xs sm:text-sm font-bold text-[#111111] dark:text-zinc-100 group-hover:text-[#0A6847] dark:group-hover:text-emerald-400 transition-colors truncate ${isTa ? "font-tamil" : "font-sans"}`}>
                           {isTa ? b.title : b.titleEn}
                         </h4>
-                        <p className={`text-[11px] text-[#555555] dark:text-zinc-400 ${isTa ? "font-tamil" : "font-sans"}`}>
+                        <p className={`text-[11px] text-[#555555] dark:text-zinc-400 truncate ${isTa ? "font-tamil" : "font-sans"}`}>
                           {isTa ? b.author : b.authorEn} •{" "}
                           <span className="font-semibold text-[#0A6847] dark:text-emerald-400 font-mono">
                             {formatINR(b.price)}
@@ -266,7 +266,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                         </p>
                       </div>
                     </div>
-                    <ArrowRight className="h-4 w-4 text-[#666666] dark:text-zinc-400 group-hover:text-[#0A6847] dark:group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#666666] dark:text-zinc-400 group-hover:text-[#0A6847] dark:group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
                   </Link>
                 ))}
               </div>
@@ -306,9 +306,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                       {searchableBooks
                         .filter((b) => (b.stock ?? 0) > 0)
                         .slice(0, 4)
-                        .map((b) => {
-                          const cover = resolveBookFrontCover(b);
-                          return (
+                        .map((b) => (
                             <Link
                               key={b.id}
                               href={`/books/${b.slug}`}
@@ -317,7 +315,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                             >
                               <div className="relative h-10 w-8 rounded overflow-hidden shrink-0 border border-black/10">
                                 <Image
-                                  src={cover.url}
+                                  src={b.image}
                                   alt={isTa ? b.title : b.titleEn}
                                   fill
                                   sizes="32px"
@@ -333,8 +331,7 @@ export function SearchBar({ isOpen, onClose }: SearchBarProps) {
                                 </p>
                               </div>
                             </Link>
-                          );
-                        })}
+                        ))}
                     </div>
                   </div>
                 )}
